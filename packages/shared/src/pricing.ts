@@ -64,6 +64,21 @@ export function findPriceTable(key: string): PriceTable | undefined {
 export const PRICE_ADJUSTMENT_MIN_PERCENT = -90
 export const PRICE_ADJUSTMENT_MAX_PERCENT = 200
 
+export type AdjustmentDirection = 'up' | 'down'
+
+/**
+ * Porcentagem com sinal a partir do que a tela pede: o sentido (aumentar ou
+ * diminuir) e o número digitado, sem sinal. `null` quando não dá pra aplicar —
+ * vazio, sinal digitado, zero, mais de duas casas ou fora dos limites.
+ */
+export function adjustmentPercent(input: string, direction: AdjustmentDirection): number | null {
+  const text = input.trim().replace(',', '.')
+  if (!/^\d+(\.\d{0,2})?$/.test(text)) return null
+  const percent = direction === 'down' ? -Number(text) : Number(text)
+  if (percent === 0 || percent < PRICE_ADJUSTMENT_MIN_PERCENT || percent > PRICE_ADJUSTMENT_MAX_PERCENT) return null
+  return percent
+}
+
 /** Preço depois do reajuste, arredondado em centavos como o banco guarda. */
 export function adjustedPrice(price: number, percent: number): number {
   return Math.round(price * (1 + percent / 100) * 100) / 100

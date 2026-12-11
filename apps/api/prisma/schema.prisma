@@ -117,6 +117,7 @@ model User {
   libraryEntriesCreated LibraryEntry[]        @relation("LibraryEntryCreatedBy")
   libraryEntriesUpdated LibraryEntry[]        @relation("LibraryEntryUpdatedBy")
   priceAdjustments      PriceAdjustment[]     @relation("PriceAdjustmentCreatedBy")
+  priceAdjustmentsUndone PriceAdjustment[]    @relation("PriceAdjustmentUndoneBy")
 
   @@map("users")
 }
@@ -156,6 +157,7 @@ model Product {
   customizations ProductCustomization[]
   quoteItems     QuoteItem[]
   libraryEntries LibraryEntry[]
+  priceAdjustmentItems PriceAdjustmentItem[]
 
   @@map("products")
 }
@@ -480,6 +482,30 @@ model PriceAdjustment {
   createdAt    DateTime @default(now())
   createdById  String?
   createdBy    User?    @relation("PriceAdjustmentCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  undoneAt     DateTime?
+  undoneById   String?
+  undoneBy     User?    @relation("PriceAdjustmentUndoneBy", fields: [undoneById], references: [id], onDelete: SetNull)
+  /// Produtos que o desfazer pulou porque o preço mudou depois do reajuste.
+  skippedCount Int      @default(0)
+  items        PriceAdjustmentItem[]
 
   @@map("price_adjustments")
+}
+
+/// Preço de um produto antes e depois de um reajuste: base do histórico e do desfazer.
+model PriceAdjustmentItem {
+  id           String          @id @default(uuid())
+  adjustmentId String
+  adjustment   PriceAdjustment @relation(fields: [adjustmentId], references: [id], onDelete: Cascade)
+  productId    String?
+  product      Product?        @relation(fields: [productId], references: [id], onDelete: SetNull)
+  /// Nome e SKU na hora do reajuste, pra o registro sobreviver à exclusão do produto.
+  name         String
+  sku          String
+  before       Decimal         @db.Decimal(12, 2)
+  after        Decimal         @db.Decimal(12, 2)
+  restored     Boolean?
+
+  @@index([adjustmentId])
+  @@map("price_adjustment_items")
 }

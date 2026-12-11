@@ -2,10 +2,11 @@ import { Fragment, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   adjustedPrice,
-  findPriceTable,
+  adjustmentPercent,
   PRICE_ADJUSTMENT_MAX_PERCENT,
   PRICE_ADJUSTMENT_MIN_PERCENT,
   PRICE_TABLES,
+  type AdjustmentDirection,
   type PriceAdjustmentDTO,
   type PriceTable,
   type SectorDTO,
@@ -13,27 +14,24 @@ import {
 import { api, getErrorMessage } from '../../lib/api'
 import { ConfirmDeleteModal } from '../../components/ConfirmDeleteModal'
 import { IconTrash } from '../../components/icons'
-import { Alert, Button, Card, Field, Input, Select } from '../../components/ui'
+import { Alert, Button, Card, Field, Input, SegmentedControl, Select } from '../../components/ui'
+import { PriceAdjustmentHistory } from './PriceAdjustmentHistory'
+import { formatPercent, invalidatePrices } from './priceAdjustment'
 
 function money(currency: string, value: number) {
   return new Intl.NumberFormat('pt-BR', { style: 'currency', currency }).format(value)
 }
 
-function formatPercent(percent: number) {
-  return `${percent > 0 ? '+' : ''}${percent.toLocaleString('pt-BR', { maximumFractionDigits: 2 })}%`
-}
-
 /**
- * Ações que mexem no sistema inteiro de uma vez e não têm volta. Cada uma
- * pede confirmação digitada, e o reajuste mostra antes quantos produtos e
- * quanto muda.
+ * Ações que mexem no sistema inteiro de uma vez. Cada uma pede confirmação
+ * digitada, e o reajuste mostra antes quantos produtos e quanto muda.
  */
 export function DangerZone() {
   return (
     <Card className="border-danger-500/30 p-6">
       <h2 className="text-heading text-danger-600">Zona de perigo</h2>
       <p className="mt-1 text-[13px] text-neutral-600">
-        Ações permanentes, que valem pro sistema inteiro. Confira antes de confirmar.
+        Ações que valem pro sistema inteiro. Confira antes de confirmar.
       </p>
       <div className="mt-6 space-y-8">
         {PRICE_TABLES.map((table) => (
@@ -53,17 +51,14 @@ function PriceAdjustment({ table }: { table: PriceTable }) {
   const queryClient = useQueryClient()
   const priceTable = table.key
   const [percentInput, setPercentInput] = useState('')
+  const [direction, setDirection] = useState<AdjustmentDirection>('up')
   const [confirming, setConfirming] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [done, setDone] = useState<string | null>(null)
 
-  const percent = Number(percentInput.replace(',', '.'))
-  const percentValid =
-    percentInput.trim() !== '' &&
-    Number.isFinite(percent) &&
-    percent !== 0 &&
-    percent >= PRICE_ADJUSTMENT_MIN_PERCENT &&
-    percent <= PRICE_ADJUSTMENT_MAX_PERCENT
+  const signed = adjustmentPercent(percentInput, direction)
+  const percentValid = signed !== null
+  const percent = signed ?? 0
 
   const preview = useQuery({
     queryKey: ['price-adjustment-preview', priceTable],
@@ -73,16 +68,6 @@ function PriceAdjustment({ table }: { table: PriceTable }) {
         { params: { priceTable } },
       )
       return data
-    },
-  })
-
-  const history = useQuery({
-    queryKey: ['price-adjustments', priceTable],
-    queryFn: async () => {
-      const { data } = await api.get<{ adjustments: PriceAdjustmentDTO[] }>('/admin/price-adjustments', {
-        params: { priceTable },
-      })
-      return data.adjustments
     },
   })
 
@@ -101,11 +86,7 @@ function PriceAdjustment({ table }: { table: PriceTable }) {
       setDone(
         `Reajuste de ${formatPercent(adjustment.percent)} aplicado à tabela ${table.label} — ${adjustment.productCount} produto(s) atualizado(s).`,
       )
-      // Preço mudou em todo lugar que mostra catálogo.
-      queryClient.invalidateQueries({ queryKey: ['products'] })
-      queryClient.invalidateQueries({ queryKey: ['products-price-table'] })
-      queryClient.invalidateQueries({ queryKey: ['price-adjustment-preview'] })
-      queryClient.invalidateQueries({ queryKey: ['price-adjustments'] })
+      invalidatePrices(queryClient)
     },
     onError: (err: unknown) => setError(getErrorMessage(err, 'Não foi possível aplicar o reajuste.')),
   })
@@ -114,7 +95,7 @@ function PriceAdjustment({ table }: { table: PriceTable }) {
     <section>
       <h3 className="text-[14px] font-semibold text-ink-900">Reajuste de preços · {table.label}</h3>
       <p className="mt-0.5 text-[12.5px] text-neutral-600">
-        Aplica uma porcentagem a todos os preços desta tabela, de forma permanente. Orçamentos e pedidos já gerados não
+        Aumenta ou diminui em uma porcentagem todos os preços desta tabela. Orçamentos e pedidos já gerados não
         mudam.
       </p>
 
@@ -126,16 +107,30 @@ function PriceAdjustment({ table }: { table: PriceTable }) {
 
       <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-[396px_max-content] sm:items-end">
         <Field label="Reajuste (%)">
-          <Input
-            inputMode="decimal"
-            placeholder="ex: 10 ou -5"
-            className="tabular"
-            value={percentInput}
-            onChange={(e) => {
-              setPercentInput(e.target.value)
-              setDone(null)
-            }}
-          />
+          <div className="flex flex-wrap items-center gap-2">
+            <SegmentedControl
+              aria-label={`Sentido do reajuste da tabela ${table.label}`}
+              value={direction}
+              onChange={(value) => {
+                setDirection(value)
+                setDone(null)
+              }}
+              options={[
+                { value: 'up', label: 'Aumentar' },
+                { value: 'down', label: 'Diminuir' },
+              ]}
+            />
+            <Input
+              inputMode="decimal"
+              placeholder="ex: 10"
+              className="tabular min-w-24 flex-1"
+              value={percentInput}
+              onChange={(e) => {
+                setPercentInput(e.target.value)
+                setDone(null)
+              }}
+            />
+          </div>
         </Field>
         <Button
           variant="danger"
@@ -152,7 +147,8 @@ function PriceAdjustment({ table }: { table: PriceTable }) {
 
       {percentInput.trim() !== '' && !percentValid && (
         <p className="mt-2 text-[12.5px] text-danger-600">
-          Use um valor diferente de zero, entre {PRICE_ADJUSTMENT_MIN_PERCENT}% e +{PRICE_ADJUSTMENT_MAX_PERCENT}%.
+          Digite só o número, sem sinal e maior que zero, até{' '}
+          {direction === 'up' ? PRICE_ADJUSTMENT_MAX_PERCENT : -PRICE_ADJUSTMENT_MIN_PERCENT}%.
         </p>
       )}
 
@@ -180,30 +176,12 @@ function PriceAdjustment({ table }: { table: PriceTable }) {
         </div>
       )}
 
-      {history.data && history.data.length > 0 && (
-        <div className="mt-5">
-          <p className="text-[12px] font-medium text-neutral-600">Últimos reajustes</p>
-          <ul className="mt-1.5 divide-y divide-black/[0.06] text-[12.5px]">
-            {history.data.map((a) => (
-              <li key={a.id} className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-0.5 py-1.5">
-                <span className="text-ink-900">
-                  <span className="font-medium tabular">{formatPercent(a.percent)}</span> em{' '}
-                  {findPriceTable(a.priceTable)?.label ?? a.priceTable} · {a.productCount} produto(s)
-                </span>
-                <span className="text-neutral-500">
-                  {new Date(a.createdAt).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}
-                  {a.createdByName && ` · ${a.createdByName}`}
-                </span>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
+      <PriceAdjustmentHistory table={table} onUndone={() => setDone(null)} />
 
       {confirming && preview.data && (
         <ConfirmDeleteModal
           title={`Reajustar ${formatPercent(percent)} a tabela ${table.label}?`}
-          description={`Os preços de ${preview.data.productCount} produto(s) na tabela ${table.label} mudam permanentemente. Para voltar, só com outro reajuste.`}
+          description={`Os preços de ${preview.data.productCount} produto(s) na tabela ${table.label} vão mudar. Dá pra desfazer pelo histórico.`}
           confirmWord="reajustar"
           confirmLabel="Reajustar preços"
           isPending={apply.isPending}
