@@ -6,7 +6,10 @@ import {
   PRICE_ADJUSTMENT_MIN_PERCENT,
   PRICE_TABLES,
   type PriceAdjustmentDTO,
+  type PriceAdjustmentItemDTO,
+  type PriceTable,
 } from '@prodelphusplus/shared'
+import { Prisma } from '../../generated/prisma/client.js'
 import { prisma } from '../lib/prisma.js'
 import { requireAuth, requireRole } from '../middleware/auth.js'
 import { asyncHandler, HttpError } from '../middleware/errorHandler.js'
@@ -16,18 +19,15 @@ export const adminRouter = Router()
 
 adminRouter.use(requireAuth, requireRole('ADMIN'))
 
-type AdjustmentRow = Awaited<ReturnType<typeof listAdjustments>>[number]
+const ADJUSTMENT_INCLUDE = {
+  createdBy: { select: { name: true } },
+  undoneBy: { select: { name: true } },
+  _count: { select: { items: true } },
+} satisfies Prisma.PriceAdjustmentInclude
 
-function listAdjustments(priceTable: string) {
-  return prisma.priceAdjustment.findMany({
-    where: { priceTable },
-    orderBy: { createdAt: 'desc' },
-    take: 20,
-    include: { createdBy: { select: { name: true } } },
-  })
-}
+type AdjustmentRow = Prisma.PriceAdjustmentGetPayload<{ include: typeof ADJUSTMENT_INCLUDE }>
 
-function toPriceAdjustmentDTO(a: AdjustmentRow): PriceAdjustmentDTO {
+function toPriceAdjustmentDTO(a: AdjustmentRow, undoableId: string | undefined): PriceAdjustmentDTO {
   return {
     id: a.id,
     priceTable: a.priceTable,
@@ -35,7 +35,22 @@ function toPriceAdjustmentDTO(a: AdjustmentRow): PriceAdjustmentDTO {
     productCount: a.productCount,
     createdAt: a.createdAt.toISOString(),
     createdByName: a.createdBy?.name ?? null,
+    undoneAt: a.undoneAt?.toISOString() ?? null,
+    undoneByName: a.undoneBy?.name ?? null,
+    skippedCount: a.skippedCount,
+    // Reajuste anterior a esta guarda de preços não tem itens: não dá pra desfazer.
+    canUndo: a.id === undoableId && a._count.items > 0,
   }
+}
+
+/** Faz reajustes e desfazimentos entrarem em fila, um de cada vez. */
+function lockAdjustments(tx: Prisma.TransactionClient) {
+  return tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('price_adjustments'))`
+}
+
+/** Nome da coluna no SQL. Vem de PRICE_TABLES, nunca da requisição. */
+function sqlColumn(table: PriceTable) {
+  return Prisma.raw(`"${table.column}"`)
 }
 
 /** Histórico de reajustes de uma tabela (cada tabela tem o seu bloco na tela). */
@@ -44,7 +59,80 @@ adminRouter.get(
   asyncHandler(async (req, res) => {
     const table = findPriceTable(z.string().parse(req.query.priceTable))
     if (!table) throw new HttpError(400, 'Tabela de preço desconhecida')
-    res.json({ adjustments: (await listAdjustments(table.key)).map(toPriceAdjustmentDTO) })
+    const rows = await prisma.priceAdjustment.findMany({
+      where: { priceTable: table.key },
+      orderBy: { createdAt: 'desc' },
+      include: ADJUSTMENT_INCLUDE,
+    })
+    const undoableId = rows.find((a) => !a.undoneAt)?.id
+    res.json({ adjustments: rows.map((a) => toPriceAdjustmentDTO(a, undoableId)) })
+  }),
+)
+
+/** Preços de cada produto antes e depois de um reajuste. */
+adminRouter.get(
+  '/price-adjustments/:id/items',
+  asyncHandler(async (req, res) => {
+    const items = await prisma.priceAdjustmentItem.findMany({
+      where: { adjustmentId: z.string().parse(req.params.id) },
+      orderBy: [{ name: 'asc' }, { sku: 'asc' }],
+    })
+    const dtos: PriceAdjustmentItemDTO[] = items.map((i) => ({
+      name: i.name,
+      sku: i.sku,
+      before: Number(i.before),
+      after: Number(i.after),
+      restored: i.restored,
+    }))
+    res.json({ items: dtos })
+  }),
+)
+
+/**
+ * Desfaz o último reajuste ativo de uma tabela, devolvendo os preços exatos de
+ * antes. Produto cujo preço mudou depois (edição manual) fica como está. O
+ * registro não é apagado: guarda quem desfez e quando.
+ */
+adminRouter.post(
+  '/price-adjustments/:id/undo',
+  asyncHandler(async (req, res) => {
+    const id = z.string().parse(req.params.id)
+    const adjustment = await prisma.$transaction(async (tx) => {
+      await lockAdjustments(tx)
+      const target = await tx.priceAdjustment.findUnique({ where: { id }, include: ADJUSTMENT_INCLUDE })
+      if (!target) throw new HttpError(404, 'Reajuste não encontrado')
+      if (target.undoneAt) throw new HttpError(409, 'Este reajuste já foi desfeito')
+      const table = findPriceTable(target.priceTable)
+      if (!table || target._count.items === 0) throw new HttpError(409, 'Este reajuste não pode ser desfeito')
+      const latest = await tx.priceAdjustment.findFirst({
+        where: { priceTable: target.priceTable, undoneAt: null },
+        orderBy: { createdAt: 'desc' },
+        select: { id: true },
+      })
+      if (latest?.id !== id) throw new HttpError(409, 'Desfaça antes os reajustes mais novos desta tabela')
+
+      const column = sqlColumn(table)
+      const now = new Date()
+      // Um comando só: devolve o preço onde ele ainda é o que o reajuste deixou.
+      const restored = await tx.$queryRaw<{ id: string }[]>`
+        UPDATE products AS p
+        SET ${column} = i."before", "updatedById" = ${req.user!.id}, "updatedAt" = ${now}
+        FROM price_adjustment_items AS i
+        WHERE i."adjustmentId" = ${id} AND i."productId" = p.id AND p.${column} = i."after"
+        RETURNING i.id`
+      const restoredIds = restored.map((r) => r.id)
+      await tx.priceAdjustmentItem.updateMany({ where: { adjustmentId: id, id: { in: restoredIds } }, data: { restored: true } })
+      const skipped = await tx.priceAdjustmentItem.updateMany({
+        where: { adjustmentId: id, id: { notIn: restoredIds } },
+        data: { restored: false },
+      })
+      return tx.priceAdjustment.update({
+        where: { id },
+        data: { undoneAt: now, undoneById: req.user!.id, skippedCount: skipped.count },
+        include: ADJUSTMENT_INCLUDE,
+      })
+    })
+    res.json({ adjustment: toPriceAdjustmentDTO(adjustment, undefined) })
   }),
 )
 
@@ -106,10 +194,11 @@ const adjustmentSchema = z.object({
 })
 
 /**
- * Reajusta, de forma permanente, todos os preços de uma tabela: cada produto
- * com preço nela passa a valer preço × (1 + %/100), em centavos (a coluna é
- * numeric(12,2) — o próprio Postgres arredonda). Orçamentos e pedidos já
- * gerados não mudam: guardam o preço do item na hora em que foram feitos.
+ * Reajusta todos os preços de uma tabela: cada produto com preço nela passa a
+ * valer preço × (1 + %/100), em centavos (a coluna é numeric(12,2) — o próprio
+ * Postgres arredonda). Guarda o antes e o depois de cada um, que é o que o
+ * desfazer usa. Orçamentos e pedidos já gerados não mudam: guardam o preço do
+ * item na hora em que foram feitos.
  */
 adminRouter.post(
   '/price-adjustments',
@@ -120,15 +209,40 @@ adminRouter.post(
     const factor = 1 + percent / 100
 
     const adjustment = await prisma.$transaction(async (tx) => {
+      await lockAdjustments(tx)
+      // Trava as linhas: edição manual no meio do caminho espera o reajuste terminar.
+      const locked = await tx.$queryRaw<{ id: string }[]>`
+        SELECT id FROM products WHERE ${sqlColumn(table)} IS NOT NULL FOR UPDATE`
+      const where = { id: { in: locked.map((p) => p.id) } }
+      const before = await tx.product.findMany({ where })
       const { count } = await tx.product.updateMany({
-        where: { [table.column]: { not: null } },
+        where,
         data: { [table.column]: { multiply: factor }, updatedById: req.user!.id },
       })
+      const after = new Map((await tx.product.findMany({ where })).map((p) => [p.id, p[table.column]]))
       return tx.priceAdjustment.create({
-        data: { priceTable, percent, productCount: count, createdById: req.user!.id },
-        include: { createdBy: { select: { name: true } } },
+        data: {
+          priceTable,
+          percent,
+          productCount: count,
+          createdById: req.user!.id,
+          // A hora é a de depois da fila, pra ordem do histórico ser a ordem em que valeram.
+          createdAt: new Date(),
+          items: {
+            createMany: {
+              data: before.map((p) => ({
+                productId: p.id,
+                name: p.name,
+                sku: p.sku,
+                before: p[table.column]!,
+                after: after.get(p.id)!,
+              })),
+            },
+          },
+        },
+        include: ADJUSTMENT_INCLUDE,
       })
     })
-    res.status(201).json({ adjustment: toPriceAdjustmentDTO(adjustment) })
+    res.status(201).json({ adjustment: toPriceAdjustmentDTO(adjustment, adjustment.id) })
   }),
 )

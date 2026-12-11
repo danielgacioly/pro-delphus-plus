@@ -335,4 +335,20 @@ export interface PriceAdjustmentDTO {
   productCount: number
   createdAt: string
   createdByName: string | null
+  undoneAt: string | null
+  undoneByName: string | null
+  /** Produtos que o desfazer não mexeu, porque o preço tinha mudado depois. */
+  skippedCount: number
+  /** Só o último reajuste ainda ativo da tabela, e só se os preços foram guardados. */
+  canUndo: boolean
+}
+
+/** Preço de um produto antes e depois de um reajuste. */
+export interface PriceAdjustmentItemDTO {
+  name: string
+  sku: string
+  before: number
+  after: number
+  /** `null` enquanto o reajuste vale; `false` se o desfazer pulou o produto. */
+  restored: boolean | null
 }

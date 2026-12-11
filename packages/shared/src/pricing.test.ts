@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 import {
   adjustedPrice,
+  adjustmentPercent,
   catalogPriceFor,
   findPriceTable,
   PRICE_TABLES,
@@ -93,6 +94,19 @@ describe('reajuste de preço', () => {
     assert.equal(adjustedPrice(2874.63, 10), 3162.09)
     assert.equal(adjustedPrice(1000, -10), 900)
     assert.equal(adjustedPrice(999.99, 3.5), 1034.99)
+  })
+
+  it('o sentido escolhido dá o sinal ao número digitado', () => {
+    assert.equal(adjustmentPercent('10', 'up'), 10)
+    assert.equal(adjustmentPercent(' 3,5 ', 'down'), -3.5)
+  })
+
+  it('recusa sinal digitado, zero, texto e valor fora do limite do sentido', () => {
+    for (const input of ['', '-5', '+5', '0', 'abc', '1,234']) assert.equal(adjustmentPercent(input, 'up'), null)
+    assert.equal(adjustmentPercent('200', 'up'), 200)
+    assert.equal(adjustmentPercent('201', 'up'), null)
+    assert.equal(adjustmentPercent('90', 'down'), -90)
+    assert.equal(adjustmentPercent('91', 'down'), null)
   })
 
   it('cada tabela aponta pra uma coluna diferente do catálogo', () => {
