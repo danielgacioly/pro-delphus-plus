@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { Fragment, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   adjustedPrice,
@@ -7,7 +7,7 @@ import {
   PRICE_ADJUSTMENT_MIN_PERCENT,
   PRICE_TABLES,
   type PriceAdjustmentDTO,
-  type PriceTableKey,
+  type PriceTable,
   type SectorDTO,
 } from '@prodelphusplus/shared'
 import { api, getErrorMessage } from '../../lib/api'
@@ -36,23 +36,27 @@ export function DangerZone() {
         Ações permanentes, que valem pro sistema inteiro. Confira antes de confirmar.
       </p>
       <div className="mt-6 space-y-8">
-        <PriceAdjustment />
-        <div className="border-t border-black/[0.07]" />
+        {PRICE_TABLES.map((table) => (
+          <Fragment key={table.key}>
+            <PriceAdjustment table={table} />
+            <div className="border-t border-black/[0.07]" />
+          </Fragment>
+        ))}
         <SectorDeletion />
       </div>
     </Card>
   )
 }
 
-function PriceAdjustment() {
+/** Reajuste de uma tabela de preço. Cada tabela tem o seu bloco, com estado, prévia e histórico próprios. */
+function PriceAdjustment({ table }: { table: PriceTable }) {
   const queryClient = useQueryClient()
-  const [priceTable, setPriceTable] = useState<PriceTableKey>(PRICE_TABLES[0].key)
+  const priceTable = table.key
   const [percentInput, setPercentInput] = useState('')
   const [confirming, setConfirming] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [done, setDone] = useState<string | null>(null)
 
-  const table = findPriceTable(priceTable)!
   const percent = Number(percentInput.replace(',', '.'))
   const percentValid =
     percentInput.trim() !== '' &&
@@ -73,9 +77,11 @@ function PriceAdjustment() {
   })
 
   const history = useQuery({
-    queryKey: ['price-adjustments'],
+    queryKey: ['price-adjustments', priceTable],
     queryFn: async () => {
-      const { data } = await api.get<{ adjustments: PriceAdjustmentDTO[] }>('/admin/price-adjustments')
+      const { data } = await api.get<{ adjustments: PriceAdjustmentDTO[] }>('/admin/price-adjustments', {
+        params: { priceTable },
+      })
       return data.adjustments
     },
   })
@@ -106,9 +112,9 @@ function PriceAdjustment() {
 
   return (
     <section>
-      <h3 className="text-[14px] font-semibold text-ink-900">Reajuste de preços</h3>
+      <h3 className="text-[14px] font-semibold text-ink-900">Reajuste de preços · {table.label}</h3>
       <p className="mt-0.5 text-[12.5px] text-neutral-600">
-        Aplica uma porcentagem a todos os preços de uma tabela, de forma permanente. Orçamentos e pedidos já gerados não
+        Aplica uma porcentagem a todos os preços desta tabela, de forma permanente. Orçamentos e pedidos já gerados não
         mudam.
       </p>
 
@@ -118,22 +124,7 @@ function PriceAdjustment() {
         </div>
       )}
 
-      <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-[220px_160px_max-content] sm:items-end">
-        <Field label="Tabela de preço">
-          <Select
-            value={priceTable}
-            onChange={(e) => {
-              setPriceTable(e.target.value as PriceTableKey)
-              setDone(null)
-            }}
-          >
-            {PRICE_TABLES.map((t) => (
-              <option key={t.key} value={t.key}>
-                {t.label}
-              </option>
-            ))}
-          </Select>
-        </Field>
+      <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-[396px_max-content] sm:items-end">
         <Field label="Reajuste (%)">
           <Input
             inputMode="decimal"

@@ -42,7 +42,8 @@ export function ConfirmDeleteModal({
           value={value}
           onChange={(e) => setValue(e.target.value)}
           onKeyDown={(e) => {
-            if (e.key === 'Enter' && canConfirm) onConfirm()
+            // Sem isto, Enter repetido enviaria a ação de novo antes da resposta.
+            if (e.key === 'Enter' && canConfirm && !isPending && !e.repeat) onConfirm()
           }}
           className="mt-2"
         />

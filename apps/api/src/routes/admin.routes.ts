@@ -18,8 +18,9 @@ adminRouter.use(requireAuth, requireRole('ADMIN'))
 
 type AdjustmentRow = Awaited<ReturnType<typeof listAdjustments>>[number]
 
-function listAdjustments() {
+function listAdjustments(priceTable: string) {
   return prisma.priceAdjustment.findMany({
+    where: { priceTable },
     orderBy: { createdAt: 'desc' },
     take: 20,
     include: { createdBy: { select: { name: true } } },
@@ -37,10 +38,13 @@ function toPriceAdjustmentDTO(a: AdjustmentRow): PriceAdjustmentDTO {
   }
 }
 
+/** Histórico de reajustes de uma tabela (cada tabela tem o seu bloco na tela). */
 adminRouter.get(
   '/price-adjustments',
-  asyncHandler(async (_req, res) => {
-    res.json({ adjustments: (await listAdjustments()).map(toPriceAdjustmentDTO) })
+  asyncHandler(async (req, res) => {
+    const table = findPriceTable(z.string().parse(req.query.priceTable))
+    if (!table) throw new HttpError(400, 'Tabela de preço desconhecida')
+    res.json({ adjustments: (await listAdjustments(table.key)).map(toPriceAdjustmentDTO) })
   }),
 )
 
