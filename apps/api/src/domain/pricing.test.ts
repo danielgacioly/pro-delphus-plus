@@ -7,6 +7,7 @@ import {
   MAX_QUOTE_AMOUNT,
   quoteLineAmounts,
   quoteTotals,
+  takeKeptLine,
 } from './pricing.js'
 
 describe('hasUsablePrice', () => {
@@ -103,5 +104,58 @@ describe('exceedsAmountLimit', () => {
   it('recusa acima do teto, em qualquer um dos dois valores', () => {
     assert.equal(exceedsAmountLimit(MAX_QUOTE_AMOUNT + 0.01, 0), true)
     assert.equal(exceedsAmountLimit(0, MAX_QUOTE_AMOUNT + 0.01), true)
+  })
+})
+
+describe('quoteLineAmounts editando um orçamento', () => {
+  const kept = { unitPrice: 100, listPrice: 100, oldPricePromo: false }
+  const edit = (over: object) =>
+    quoteLineAmounts({ catalogPrice: 150, typedUnitPrice: undefined, quantity: 3, kept, ...over })
+
+  it('mantém o preço salvo mesmo depois de o catálogo mudar', () => {
+    assert.deepEqual(edit({}), { listPrice: 100, unitPrice: 100, lineTotal: 300 })
+  })
+
+  it('preço especial digitado continua riscando o de tabela da época', () => {
+    assert.deepEqual(edit({ typedUnitPrice: 90 }), { listPrice: 100, unitPrice: 90, lineTotal: 270 })
+  })
+
+  it('digitar o preço atual do catálogo adota o catálogo como referência', () => {
+    assert.deepEqual(edit({ typedUnitPrice: 150 }), { listPrice: 150, unitPrice: 150, lineTotal: 450 })
+  })
+
+  it('item sem preço de tabela na época continua sem', () => {
+    assert.deepEqual(edit({ kept: { unitPrice: 80, listPrice: null, oldPricePromo: false } }), {
+      listPrice: null,
+      unitPrice: 80,
+      lineTotal: 240,
+    })
+  })
+
+  it('ligar a promoção usa o preço antigo como riscado e mantém o cobrado', () => {
+    assert.deepEqual(edit({ promoOldPrice: 180 }), { listPrice: 180, unitPrice: 100, lineTotal: 300 })
+  })
+
+  it('desligar a promoção tira o riscado antigo', () => {
+    assert.deepEqual(edit({ kept: { unitPrice: 100, listPrice: 180, oldPricePromo: true } }), {
+      listPrice: 100,
+      unitPrice: 100,
+      lineTotal: 300,
+    })
+  })
+})
+
+const line = (unitPrice: number) => ({ productId: 'p', unitPrice, listPrice: 100, oldPricePromo: false })
+
+describe('takeKeptLine', () => {
+  it('com o produto repetido, casa pelo preço enviado e não reaproveita a linha', () => {
+    const pool = [line(100), line(90)]
+    assert.equal(takeKeptLine(pool, 'p', 90)?.unitPrice, 90)
+    assert.equal(takeKeptLine(pool, 'p', undefined)?.unitPrice, 100)
+    assert.equal(takeKeptLine(pool, 'p', undefined), undefined)
+  })
+
+  it('produto que não estava no orçamento não tem preço salvo', () => {
+    assert.equal(takeKeptLine([line(100)], 'outro', undefined), undefined)
   })
 })

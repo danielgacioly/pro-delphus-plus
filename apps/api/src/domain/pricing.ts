@@ -14,6 +14,28 @@ export function hasUsablePrice(catalogPrice: unknown, typedUnitPrice: number | u
   return Boolean(catalogPrice) || typedUnitPrice !== undefined
 }
 
+/** O preço de um item como ficou gravado no orçamento que está sendo editado. */
+export interface KeptLine {
+  unitPrice: number
+  listPrice: number | null
+  oldPricePromo: boolean
+}
+
+/**
+ * Tira da lista a linha salva que corresponde ao item enviado. O mesmo produto
+ * pode aparecer duas vezes com preços diferentes: o preço digitado desempata,
+ * e cada linha só vale uma vez.
+ */
+export function takeKeptLine<T extends KeptLine & { productId: string }>(
+  pool: T[],
+  productId: string,
+  typedUnitPrice: number | undefined,
+): T | undefined {
+  const samePrice = pool.findIndex((l) => l.productId === productId && l.unitPrice === typedUnitPrice)
+  const index = samePrice >= 0 ? samePrice : pool.findIndex((l) => l.productId === productId)
+  return index >= 0 ? pool.splice(index, 1)[0] : undefined
+}
+
 /**
  * Preço de tabela e preço cobrado andam juntos no item. Guardar os dois é o
  * que permite o documento mostrar a coluna de preço especial quando eles
@@ -29,11 +51,28 @@ export function quoteLineAmounts(input: {
    * tabela até alguém digitar outro.
    */
   promoOldPrice?: number | null
+  /**
+   * Editando um orçamento: o que foi gravado vale mais que o catálogo de hoje,
+   * senão salvar de novo trocava o preço sem ninguém pedir. Para atualizar, a
+   * pessoa digita o preço atual.
+   */
+  kept?: KeptLine
 }): { listPrice: number | null; unitPrice: number; lineTotal: number } {
   const catalogPrice =
     input.catalogPrice === null || input.catalogPrice === undefined ? null : Number(input.catalogPrice)
-  const listPrice = input.promoOldPrice ?? catalogPrice
-  const unitPrice = input.typedUnitPrice ?? (catalogPrice as number)
+  const { kept, typedUnitPrice } = input
+  const unitPrice = typedUnitPrice ?? kept?.unitPrice ?? (catalogPrice as number)
+  let listPrice = input.promoOldPrice ?? catalogPrice
+  if (kept) {
+    const promo = input.promoOldPrice !== null && input.promoOldPrice !== undefined
+    if (promo === kept.oldPricePromo) {
+      // Digitar o preço de hoje é pedir a tabela de hoje como referência.
+      const adoptsCatalog = !promo && typedUnitPrice !== undefined && typedUnitPrice === catalogPrice
+      listPrice = adoptsCatalog ? catalogPrice : kept.listPrice
+    } else if (!promo && typedUnitPrice === undefined) {
+      listPrice = unitPrice
+    }
+  }
   return { listPrice, unitPrice, lineTotal: unitPrice * input.quantity }
 }
 

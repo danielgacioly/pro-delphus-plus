@@ -39,6 +39,7 @@ import {
   Select,
   Textarea,
 } from '../components/ui'
+import { repricedUnit, unitPriceToSend } from '../lib/quotePrices'
 import { ClientPicker } from '../components/ClientPicker'
 import { Modal } from '../components/Modal'
 import { IconInfo, IconPlus } from '../components/icons'
@@ -71,6 +72,8 @@ interface DraftItem {
   catalogDescriptionPt: string
   descriptionEdited: boolean
   unitPrice: string
+  /** Editando: o preço como está gravado, para voltar a ele. */
+  savedUnitPrice?: string
   // Preço de tabela do produto selecionado (as 4 colunas) — null quando não
   // dá pra saber (editando um orçamento existente, sem re-buscar o produto).
   // Só com isso preenchido é que o preço acompanha troca de moeda/tabela
@@ -331,6 +334,7 @@ export function NewQuote() {
           catalogDescriptionPt: '',
           descriptionEdited: true,
           unitPrice: String(unitPrice),
+          savedUnitPrice: isEditing ? String(unitPrice) : undefined,
           catalogPrices: null,
           priceEdited: isCustomPrice,
           oldPrices: null,
@@ -345,8 +349,10 @@ export function NewQuote() {
     )
   }, [existingQuote, isEditing])
 
-  // Editando: os preços antigos não vêm no orçamento, só no produto. Sem eles
-  // o checkbox de promoção não sabe se está disponível nem qual o riscado.
+  // Os preços de catálogo e os antigos não vêm no orçamento, só no produto. Sem
+  // os antigos o checkbox de promoção não sabe se está disponível nem qual o
+  // riscado. Numa cópia, o item não digitado passa a mostrar o catálogo de
+  // hoje, que é o que o servidor vai gravar; numa edição o preço salvo fica.
   useEffect(() => {
     if (!existingQuote) return
     let cancelled = false
@@ -359,14 +365,24 @@ export function NewQuote() {
       setItems((prev) =>
         prev.map((item) => {
           const product = byId.get(item.productId)
-          return product && !item.oldPrices ? { ...item, oldPrices: oldPricesOf(product) } : item
+          if (!product || item.oldPrices) return item
+          const catalogPrices = {
+            priceBRL: product.priceBRL,
+            priceUSD: product.priceUSD,
+            priceUSDDistributor: product.priceUSDDistributor,
+            priceEUR: product.priceEUR,
+          }
+          const current = priceForCatalog(catalogPrices, existingQuote.currency, existingQuote.priceTier)
+          const unitPrice =
+            isEditing || item.priceEdited ? item.unitPrice : current === null ? '' : String(current)
+          return { ...item, oldPrices: oldPricesOf(product), catalogPrices, unitPrice }
         }),
       )
     })
     return () => {
       cancelled = true
     }
-  }, [existingQuote, queryClient])
+  }, [existingQuote, isEditing, queryClient])
 
   const activeQuery = activeIndex !== null ? items[activeIndex].query.trim() : ''
   const { data: suggestions } = useQuery({
@@ -413,7 +429,7 @@ export function NewQuote() {
             quantity: i.quantity,
             title: i.titleEdited ? i.title.trim() || undefined : undefined,
             description: i.descriptionEdited ? i.description || undefined : undefined,
-            unitPrice: i.priceEdited && i.unitPrice ? Number(i.unitPrice) : undefined,
+            unitPrice: unitPriceToSend(i, isEditing),
             components: i.productKind === 'COMPLETE_MODEL' && i.componentsEdited ? i.components.trim() : undefined,
             oldPricePromo: i.oldPricePromo || undefined,
           })),
@@ -486,6 +502,7 @@ export function NewQuote() {
       descriptionEdited: false,
       catalogPrices,
       unitPrice: catalogPrice === null ? '' : String(catalogPrice),
+      savedUnitPrice: undefined,
       priceEdited: false,
       oldPrices: oldPricesOf(product),
       oldPricePromo: false,
@@ -530,11 +547,12 @@ export function NewQuote() {
     setItems((prev) =>
       prev.map((item) => {
         if (!item.productId || item.priceEdited || !item.catalogPrices) return item
-        const catalogPrice = priceForCatalog(item.catalogPrices, currency, effectivePriceTier)
-        return { ...item, unitPrice: catalogPrice === null ? '' : String(catalogPrice) }
+        const catalog = priceForCatalog(item.catalogPrices, currency, effectivePriceTier)
+        const inSavedTable = existingQuote?.currency === currency && existingQuote.priceTier === effectivePriceTier
+        return { ...item, unitPrice: repricedUnit({ saved: item.savedUnitPrice, inSavedTable, catalog }) }
       }),
     )
-  }, [currency, effectivePriceTier])
+  }, [currency, effectivePriceTier, existingQuote])
 
   // Moeda nova sem preço antigo para o produto, ou troca para a tabela de
   // distribuidor: a promoção cai sozinha, em vez de o servidor recusar o

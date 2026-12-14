@@ -76,7 +76,7 @@ export function ProductFieldSet({
           <Input required value={value.name} onChange={(e) => onChange({ name: e.target.value })} />
         </Field>
         <Field label="Peso (kg, opcional)">
-          <DecimalInput decimals={2} value={value.weightKg} onValueChange={(weightKg) => onChange({ weightKg })} />
+          <DecimalInput decimals={2} thousands={false} value={value.weightKg} onValueChange={(weightKg) => onChange({ weightKg })} />
         </Field>
         <Field label="Tipo">
           <Select value={value.kind} onChange={(e) => onChange({ kind: e.target.value as ProductKind })}>

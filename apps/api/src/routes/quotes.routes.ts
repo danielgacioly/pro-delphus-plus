@@ -24,6 +24,7 @@ import {
 import {
   exceedsAmountLimit,
   hasUsablePrice,
+  takeKeptLine,
   isDiscountTooLarge,
   quoteLineAmounts,
   quoteTotals,
@@ -163,7 +164,7 @@ export type CreateQuoteInput = z.infer<typeof createQuoteSchema>
  * o mesmo cálculo, só divergindo em como o número do orçamento é definido e
  * se é um create ou update no banco.
  */
-export async function resolveQuoteData(data: CreateQuoteInput, requesterId: string) {
+export async function resolveQuoteData(data: CreateQuoteInput, requesterId: string, quoteId?: string) {
   const { language, currency } = resolveQuoteLocale(data)
   const priceTier = resolvePriceTier(currency, data.priceTier)
   const priceOf = (product: CatalogPrices) => catalogPriceFor(product, currency, priceTier)
@@ -186,9 +187,25 @@ export async function resolveQuoteData(data: CreateQuoteInput, requesterId: stri
 
   const productById = new Map(products.map((p) => [p.id, p]))
 
-  const missing = data.items.filter((item) => {
+  // Editando na mesma moeda e tabela, cada item que já estava no orçamento
+  // conserva o preço gravado. Trocou a moeda ou a tabela: vale o catálogo.
+  const existing = quoteId
+    ? await prisma.quote.findUnique({ where: { id: quoteId }, include: { items: true } })
+    : null
+  const pool =
+    existing && existing.currency === currency && existing.priceTier === priceTier
+      ? existing.items.map((i) => ({
+          productId: i.productId,
+          unitPrice: Number(i.unitPrice),
+          listPrice: i.listPrice === null ? null : Number(i.listPrice),
+          oldPricePromo: i.oldPricePromo,
+        }))
+      : []
+  const keptLines = data.items.map((item) => takeKeptLine(pool, item.productId, item.unitPrice))
+
+  const missing = data.items.filter((item, index) => {
     const product = productById.get(item.productId)
-    return !product || !hasUsablePrice(priceOf(product), item.unitPrice)
+    return !product || !hasUsablePrice(priceOf(product), item.unitPrice ?? keptLines[index]?.unitPrice)
   })
   if (missing.length > 0) {
     const labels = missing.map((item) => productById.get(item.productId)?.sku || item.productId)
@@ -208,7 +225,7 @@ export async function resolveQuoteData(data: CreateQuoteInput, requesterId: stri
   }
 
   const lineItems = await Promise.all(
-    data.items.map(async (item) => {
+    data.items.map(async (item, index) => {
       const product = productById.get(item.productId)!
       // O preço de tabela é guardado ao lado do cobrado. Quando os dois
       // diferem, o documento passa a mostrar a coluna de preço especial — daí
@@ -219,6 +236,7 @@ export async function resolveQuoteData(data: CreateQuoteInput, requesterId: stri
         typedUnitPrice: item.unitPrice,
         quantity: item.quantity,
         promoOldPrice: oldPricePromo ? oldPriceFor(product, currency) : null,
+        kept: keptLines[index],
       })
       // O título (nome/código do produto) sai em negrito; a descrição vem logo depois.
       // Both accept a per-item override: o nome digitado no orçamento é
@@ -441,7 +459,7 @@ export async function updateQuoteRecord(existingId: string, data: CreateQuoteInp
   const existing = await prisma.quote.findUnique({ where: { id: existingId } })
   if (!existing) throw new HttpError(404, 'Orçamento não encontrado')
 
-  const resolved = await resolveQuoteData(data, requesterId)
+  const resolved = await resolveQuoteData(data, requesterId, existing.id)
   const { pdfUrl, xlsxUrl } = await generateQuoteFiles(existing.quoteNumber, data, resolved)
   const { language, currency, priceTier, lineItems, subtotal, total, notes } = resolved
 

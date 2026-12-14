@@ -418,8 +418,8 @@ export async function buscarOrcamentos(args: { numero?: string; cliente?: string
       title: i.title,
       quantity: i.quantity,
       unitPrice: i.unitPrice.toString(),
-      // Diferente do listPrice = preço especial negociado; numa edição ele
-      // precisa ser repassado, senão volta pro preço de catálogo.
+      // Diferente do listPrice = preço especial negociado. Numa edição na mesma
+      // moeda e tabela o servidor conserva o preço gravado mesmo sem repasse.
       listPrice: i.listPrice?.toString() ?? null,
       // Promoção com preço antigo: numa edição também precisa ser repassada,
       // senão o riscado volta a ser o preço de tabela.
@@ -490,8 +490,9 @@ function missingQuoteDecisions(args: Partial<CreateQuoteInput>) {
   }
 }
 
-async function describeQuote(data: CreateQuoteInput, userId: string) {
-  const resolved = await resolveQuoteData(data, userId)
+async function describeQuote(data: CreateQuoteInput, userId: string, quoteId?: string) {
+  // Numa edição o cartão tem que mostrar o mesmo preço que vai ser gravado.
+  const resolved = await resolveQuoteData(data, userId, quoteId)
   const { currency } = resolved
   const scope =
     data.exportScope === 'NATIONAL'
@@ -610,7 +611,7 @@ export async function proporOrcamento(
 
 export async function proporEdicaoOrcamento(args: { orcamentoId: string } & CreateQuoteInput, userId: string) {
   const { orcamentoId, ...rest } = args
-  const existing = await prisma.quote.findUnique({ where: { id: orcamentoId }, select: { quoteNumber: true, clientId: true } })
+  const existing = await prisma.quote.findUnique({ where: { id: orcamentoId }, select: { id: true, quoteNumber: true, clientId: true } })
   if (!existing) throw new HttpError(404, 'Orçamento não encontrado — use buscar_orcamentos pra achar o id certo.')
   missingQuoteDecisions(rest)
 
@@ -638,7 +639,7 @@ export async function proporEdicaoOrcamento(args: { orcamentoId: string } & Crea
 
   const data = createQuoteSchema.parse({ ...rest, confirmCompletedOrders: true })
   const warning = completed.length > 0 ? `\n⚠ Muda também o pedido concluído ${numbers}.` : ''
-  const summary = `Edição do orçamento ${existing.quoteNumber}\n${await describeQuote(data, userId)}${warning}`
+  const summary = `Edição do orçamento ${existing.quoteNumber}\n${await describeQuote(data, userId, existing.id)}${warning}`
   const pendingAction = createPendingAction('orcamento_editar', summary, { orcamentoId, data }, userId)
   return { pendingAction, summaryForModel: summary }
 }

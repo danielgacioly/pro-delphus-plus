@@ -148,6 +148,7 @@ export function BoxAssignmentFields({ editor, items }: { editor: BoxAssignmentEd
               </span>
               <DecimalInput
                 decimals={2}
+                thousands={false}
                 placeholder="kg/un."
                 aria-label={`Peso de ${item.productName}`}
                 value={editor.itemWeights[index] ?? ''}
