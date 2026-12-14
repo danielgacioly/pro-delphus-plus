@@ -145,9 +145,9 @@ describe('quoteLineAmounts editando um orçamento', () => {
   })
 })
 
-describe('takeKeptLine', () => {
-  const line = (unitPrice: number) => ({ productId: 'p', unitPrice, listPrice: 100, oldPricePromo: false })
+const line = (unitPrice: number) => ({ productId: 'p', unitPrice, listPrice: 100, oldPricePromo: false })
 
+describe('takeKeptLine', () => {
   it('com o produto repetido, casa pelo preço enviado e não reaproveita a linha', () => {
     const pool = [line(100), line(90)]
     assert.equal(takeKeptLine(pool, 'p', 90)?.unitPrice, 90)

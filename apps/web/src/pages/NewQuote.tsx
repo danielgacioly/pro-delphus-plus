@@ -552,7 +552,7 @@ export function NewQuote() {
         return { ...item, unitPrice: repricedUnit({ saved: item.savedUnitPrice, inSavedTable, catalog }) }
       }),
     )
-  }, [currency, effectivePriceTier])
+  }, [currency, effectivePriceTier, existingQuote])
 
   // Moeda nova sem preço antigo para o produto, ou troca para a tabela de
   // distribuidor: a promoção cai sozinha, em vez de o servidor recusar o

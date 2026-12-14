@@ -1,7 +1,7 @@
-import { forwardRef } from 'react'
+import { forwardRef, useState } from 'react'
 import type { InputHTMLAttributes, ReactNode, SelectHTMLAttributes, TextareaHTMLAttributes } from 'react'
 import { cn } from '../../lib/cn'
-import { finalizeDecimal, sanitizeDecimal } from '../../lib/decimalField'
+import { parseDecimal, sanitizeDecimal } from '../../lib/decimalField'
 import { IconChevronDown } from '../icons'
 
 /** Aparência compartilhada por todos os campos, para altura e foco consistentes. */
@@ -79,24 +79,36 @@ export function DecimalInput({
   value,
   onValueChange,
   decimals,
+  thousands,
   onBlur,
   ...props
 }: Omit<InputHTMLAttributes<HTMLInputElement>, 'value' | 'onChange' | 'type' | 'inputMode'> & {
   value: string
   onValueChange: (value: string) => void
   decimals: number
+  /** Ponto como milhar ("1.393"). Ligado nos valores; desligar em peso. */
+  thousands?: boolean
 }) {
+  const [text, setText] = useState(value)
+  // Enquanto se digita vale o texto da pessoa; se o valor mudar por fora
+  // (carregar um registro, trocar de moeda), o campo passa a mostrar o novo.
+  const shown = parseDecimal(text, decimals, thousands) === value ? text : value
+
   return (
     <Input
       {...props}
       type="text"
       inputMode="decimal"
       autoComplete="off"
-      value={value}
-      onChange={(e) => onValueChange(sanitizeDecimal(e.target.value, decimals))}
+      value={shown}
+      onChange={(e) => {
+        const next = sanitizeDecimal(e.target.value, decimals, thousands)
+        setText(next)
+        onValueChange(parseDecimal(next, decimals, thousands))
+      }}
       onBlur={(e) => {
-        const final = finalizeDecimal(value)
-        if (final !== value) onValueChange(final)
+        // Ao sair, o campo mostra o número que vai ser gravado.
+        setText(value)
         onBlur?.(e)
       }}
     />

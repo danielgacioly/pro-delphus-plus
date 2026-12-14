@@ -109,6 +109,7 @@ export function WeightFields({
       <Field label="Peso líquido (kg)">
         <DecimalInput
           decimals={2}
+          thousands={false}
           className="tabular"
           value={value.netWeightKg}
           onValueChange={(netWeightKg) => onChange({ netWeightKg })}
@@ -117,6 +118,7 @@ export function WeightFields({
       <Field label="Peso bruto (kg)">
         <DecimalInput
           decimals={2}
+          thousands={false}
           className="tabular"
           value={value.grossWeightKg}
           onValueChange={(grossWeightKg) => onChange({ grossWeightKg })}
