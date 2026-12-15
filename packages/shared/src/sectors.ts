@@ -54,4 +54,5 @@ export const PREDEFINED_SECTORS = [
   'Lab - Male Genitals',
   'Lab - Breasts',
   'Lab - Hemorrhoids',
+  'Equipment',
 ] as const

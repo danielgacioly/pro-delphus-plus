@@ -8,7 +8,6 @@ import { localize, localizeSector, oldPriceLabel } from '../lib/catalogTranslati
 import { useClickOutside } from '../lib/useClickOutside'
 import { Alert, Button, EmptyState, ModeSwitch, Page, SearchField, Skeleton, Toolbar, buttonClasses } from '../components/ui'
 import { IconSliders } from '../components/icons'
-import { RentalTable } from './RentalTable'
 
 async function fetchProducts(search: string) {
   const { data } = await api.get<{ products: ProductDTO[] }>('/products', {
@@ -50,6 +49,16 @@ const defaultColumns: PriceColumns = {
   brl: true,
   usd: true,
   eur: true,
+  usdDistributor: false,
+  oldPrices: false,
+}
+
+const rentalColumns: PriceColumns = {
+  description: true,
+  components: false,
+  brl: true,
+  usd: false,
+  eur: false,
   usdDistributor: false,
   oldPrices: false,
 }
@@ -115,9 +124,12 @@ export function PriceTable() {
   const navigate = useNavigate()
   const lang = user?.catalogLanguage ?? 'EN'
   const [search, setSearch] = useState('')
-  const [columns, setColumns] = useState<PriceColumns>(loadStoredColumns)
+  const [userColumns, setColumns] = useState<PriceColumns>(loadStoredColumns)
   const [mode, setMode] = useState<'sales' | 'rental'>('sales')
   const rental = mode === 'rental'
+  // Aluguel: todos os produtos, só com o preço de venda em reais ao lado. O valor
+  // do aluguel não é tabelado — é digitado em cada orçamento.
+  const columns = rental ? rentalColumns : userColumns
   const [exporting, setExporting] = useState(false)
   const [columnsOpen, setColumnsOpen] = useState(false)
   const columnsRef = useRef<HTMLDivElement>(null)
@@ -243,7 +255,12 @@ export function PriceTable() {
         </>)}
       </Toolbar>
 
-      {rental && <RentalTable />}
+
+      {rental && (
+        <p className="mb-5 text-[13px] text-neutral-600">
+          Todos os simuladores e equipamentos podem ser alugados, só em reais. O valor do aluguel não é tabelado: é digitado em cada orçamento de aluguel, ao lado do preço de venda.
+        </p>
+      )}
 
       {!rental && priceColumnCount === 0 && (
         <div className="mb-5">
@@ -251,15 +268,15 @@ export function PriceTable() {
         </div>
       )}
 
-      {!rental && isLoading && <SkeletonGroup />}
+      {isLoading && <SkeletonGroup />}
 
-      {!rental && isError && (
+      {isError && (
         <Alert tone="error">
           Não foi possível carregar a tabela de preços. Verifique sua conexão e tente novamente.
         </Alert>
       )}
 
-      {!rental && !isLoading && !isError && (
+      {!isLoading && !isError && (
         <div className="space-y-9">
           {grouped.map(([sector, groups], groupIndex) => {
             const total = groups.COMPLETE_MODEL.length + groups.COMPONENT.length
@@ -326,7 +343,7 @@ export function PriceTable() {
                                 </th>
                               )}
                               {columns.brl && columns.oldPrices && <th className={oldPriceHeadClass}>{oldPriceLabel('BRL', lang)}</th>}
-                              {columns.brl && <th className={priceHeadClass}>Final BRL</th>}
+                              {columns.brl && <th className={priceHeadClass}>{rental ? 'Preço de venda (R$)' : 'Final BRL'}</th>}
                               {columns.usd && columns.oldPrices && <th className={oldPriceHeadClass}>{oldPriceLabel('USD', lang)}</th>}
                               {columns.usd && <th className={priceHeadClass}>Final USD</th>}
                               {columns.eur && columns.oldPrices && <th className={oldPriceHeadClass}>{oldPriceLabel('EUR', lang)}</th>}

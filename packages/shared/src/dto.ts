@@ -84,21 +84,6 @@ export interface ProductDTO {
   customizations: ProductCustomizationDTO[]
 }
 
-/** Item da tabela de aluguel — só em reais por enquanto. */
-export interface RentalItemDTO {
-  id: string
-  name: string
-  namePt: string | null
-  includes: string | null
-  includesPt: string | null
-  quantity: number
-  /** Decimal como texto, igual aos preços de produto. */
-  priceBRL: string
-  /** true = o preço vale por unidade ("cada"). */
-  perUnit: boolean
-  sortOrder: number
-}
-
 export interface SectorDTO {
   id: string
   name: string
@@ -388,14 +373,16 @@ export interface RentalQuoteDTO {
   createdAt: string
   createdBy: { id: string; name: string }
   items: Array<{
-    rentalItemId: string | null
+    productId: string
+    sku: string
     title: string
-    includes: string | null
+    description: string | null
+    components: string | null
     quantity: number
-    /** Valor mensal por unidade, como cobrado. */
+    /** Preço de venda em reais congelado na emissão (só referência); null se o produto não tinha. */
+    salePrice: string | null
+    /** Valor mensal do aluguel por unidade, digitado no orçamento. */
     unitPrice: string
-    /** Valor mensal da tabela quando o item foi orçado; diferente de `unitPrice` = preço negociado. */
-    listPrice: string
     lineTotal: string
   }>
 }
