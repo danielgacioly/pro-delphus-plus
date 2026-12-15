@@ -33,7 +33,6 @@ import {
   listarClientes,
   buscarCliente,
   listarSetores,
-  buscarAluguel,
   proporOrcamentoAluguel,
   buscarOrcamentos,
   buscarPedidos,
@@ -272,12 +271,6 @@ const readTools: FunctionDeclaration[] = [
     parameters: { type: Type.OBJECT, properties: { nome: { type: Type.STRING } }, required: ['nome'] },
   },
   {
-    name: 'buscar_aluguel',
-    description:
-      'Devolve a tabela de aluguel (locação do set e das pinças cirúrgicas): nome, o que está incluso, quantidade, preço MENSAL (só em reais), se o preço é por unidade ou do item inteiro, e o total por mês já calculado (aluguelId serve pra propor_orcamento_aluguel). Use SEMPRE que perguntarem quanto custa alugar/locação/aluguel de set, torre ou pinças — nunca responda preço de aluguel de memória, e nunca procure aluguel em buscar_produtos (não é produto do catálogo).',
-    parameters: { type: Type.OBJECT, properties: {} },
-  },
-  {
     name: 'listar_setores',
     description: 'Lista todos os setores/áreas médicas do catálogo.',
     parameters: { type: Type.OBJECT, properties: {} },
@@ -491,7 +484,7 @@ const writeTools: FunctionDeclaration[] = [
   {
     name: 'propor_orcamento_aluguel',
     description:
-      'Monta uma prévia de orçamento de ALUGUEL (documento próprio, só em reais, sem pedido) — NÃO grava nada. Antes, tenha com a pessoa: cliente (clientId real de buscar_cliente, ou só o nome), itens do aluguel (aluguelId de buscar_aluguel) e o prazo (período + quantidade, ex.: "2 trimestres"). O valor é MENSAL: o total é quantidade × valor mensal × meses. NUNCA invente preço: sem valorMensal vale o da tabela; só preencha valorMensal se a pessoa ditou outro valor. Se a ferramenta devolver "erro", pergunte o que falta.',
+      'Monta uma prévia de orçamento de ALUGUEL (documento próprio, só em reais, sem pedido) — NÃO grava nada. Qualquer produto do catálogo pode ser alugado (produtoId de buscar_produtos, inclusive os do setor Equipment). NÃO existe valor de aluguel padrão: a pessoa diz quanto custa por mês cada item, e você NUNCA chuta nem deduz esse valor — se faltar, pergunte. Antes, tenha com a pessoa: cliente (clientId de buscar_cliente, ou só o nome), produtos, quantidades, valor mensal de cada um e o prazo (período + quantidade, ex.: "2 trimestres"). O total é quantidade × valor mensal × meses, calculado pelo sistema. O documento mostra o preço de venda ao lado e as observações (prazo, custo mensal e total) já saem preenchidas. Se a ferramenta devolver "erro", pergunte o que falta.',
     parameters: {
       type: Type.OBJECT,
       properties: {
@@ -501,17 +494,17 @@ const writeTools: FunctionDeclaration[] = [
         prefixo: { type: Type.STRING, enum: ['NONE', 'MR', 'MS'], description: 'Sr./Sra. (MR/MS) — só se a pessoa disse' },
         periodo: { type: Type.STRING, enum: ['MONTH', 'QUARTER', 'SEMESTER', 'YEAR'], description: 'Unidade do prazo: mês, trimestre, semestre ou ano' },
         quantidadePeriodos: { type: Type.NUMBER, description: 'Quantas unidades de prazo (ex.: 2 trimestres → periodo QUARTER, quantidadePeriodos 2)' },
-        comentarios: { type: Type.STRING },
+        comentarios: { type: Type.STRING, description: 'Só se a pessoa pediu um texto próprio: SUBSTITUI as observações automáticas (prazo, custo mensal e total)' },
         itens: {
           type: Type.ARRAY,
           items: {
             type: Type.OBJECT,
             properties: {
-              aluguelId: { type: Type.STRING, description: 'aluguelId de buscar_aluguel' },
-              quantidade: { type: Type.NUMBER, description: 'Sem isto vale a quantidade da tabela (1 set; 20 pinças)' },
-              valorMensal: { type: Type.NUMBER, description: 'Valor mensal POR UNIDADE em R$, só se a pessoa ditou um valor diferente da tabela' },
+              produtoId: { type: Type.STRING, description: 'productId de buscar_produtos' },
+              quantidade: { type: Type.NUMBER, description: 'Quantas unidades (padrão 1)' },
+              valorMensal: { type: Type.NUMBER, description: 'Valor mensal do aluguel POR UNIDADE em R$, exatamente o que a pessoa ditou' },
             },
-            required: ['aluguelId'],
+            required: ['produtoId', 'valorMensal'],
           },
         },
       },
@@ -683,8 +676,6 @@ async function dispatchTool(
       return { result: await listarClientes(toolArgs<Parameters<typeof listarClientes>[0]>(args)) }
     case 'buscar_cliente':
       return { result: await buscarCliente(toolArgs<Parameters<typeof buscarCliente>[0]>(args)) }
-    case 'buscar_aluguel':
-      return { result: await buscarAluguel() }
     case 'listar_setores':
       return { result: await listarSetores() }
     case 'buscar_orcamentos':

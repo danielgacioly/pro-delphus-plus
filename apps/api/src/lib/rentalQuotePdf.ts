@@ -1,7 +1,7 @@
 import { clientPrefixLabel, rentalPeriodLabel, type RentalPeriodUnit } from '@prodelphusplus/shared'
 import { renderPdf } from './browser.js'
 import { COMPANY, SIGNATURE_CSS, logoDataUri, signatureCardMarkup, type QuotePdfSignature } from './pdf.js'
-import { formatMoney } from './quoteI18n.js'
+import { formatMoney, skuLine } from './quoteI18n.js'
 import { escapeHtml } from './html.js'
 
 type RentalLanguage = 'PT' | 'EN'
@@ -14,7 +14,8 @@ const LABELS: Record<
     item: string
     qty: string
     description: string
-    included: string
+    components: string
+    salePrice: string
     monthlyPrice: string
     period: string
     total: string
@@ -27,8 +28,9 @@ const LABELS: Record<
     item: 'Item',
     qty: 'Qtd.',
     description: 'Descrição',
-    included: 'Incluso',
-    monthlyPrice: 'Valor mensal (unid.)',
+    components: 'Componentes',
+    salePrice: 'Preço de venda',
+    monthlyPrice: 'Aluguel mensal (unid.)',
     period: 'Prazo',
     total: 'Total',
     defaultJobTitle: 'Assistente de Vendas',
@@ -39,8 +41,9 @@ const LABELS: Record<
     item: 'Item',
     qty: 'Qty.',
     description: 'Description',
-    included: 'Included',
-    monthlyPrice: 'Monthly price (each)',
+    components: 'Components',
+    salePrice: 'Sale price',
+    monthlyPrice: 'Monthly rental (each)',
     period: 'Term',
     total: 'Total',
     defaultJobTitle: 'Sales Assistant',
@@ -49,10 +52,15 @@ const LABELS: Record<
 
 export interface RentalQuotePdfItem {
   title: string
-  includes: string | null
+  description: string | null
+  /** Componentes (só modelo completo) — saem colados à descrição. */
+  components: string | null
+  /** Código do produto — sai como "Cod. …" no fim do item. */
+  sku: string
   quantity: number
-  /** Valor mensal da tabela — só aparece riscado quando o cobrado é diferente. */
-  listPrice: number
+  /** Preço de venda em reais, só referência. Null quando o produto não tem. */
+  salePrice: number | null
+  /** Valor mensal do aluguel por unidade (digitado no orçamento). */
   unitPrice: number
   lineTotal: number
 }
@@ -78,16 +86,19 @@ function renderHtml(data: RentalQuotePdfData) {
 
   const rows = data.items
     .map((item, index) => {
-      const negotiated = item.unitPrice !== item.listPrice
-      const body = item.includes
-        ? `<strong>${escapeHtml(item.title)}</strong><br /><span class="incl">${escapeHtml(t.included)}: ${escapeHtml(item.includes)}</span>`
+      const body = [item.description?.trim(), item.components ? `${t.components}: ${item.components}` : null]
+        .filter(Boolean)
+        .join('\n')
+      const text = body
+        ? `<strong>${escapeHtml(item.title)}</strong> - ${escapeHtml(body).replace(/\n/g, '<br />')}`
         : `<strong>${escapeHtml(item.title)}</strong>`
       return `
         <tr>
           <td class="num">${index + 1}</td>
           <td class="num">${item.quantity}</td>
-          <td>${body}</td>
-          <td class="num">${negotiated ? `<span class="struck">${money(item.listPrice)}</span><br />` : ''}${money(item.unitPrice)}</td>
+          <td>${text}<br /><span class="sku">${escapeHtml(skuLine(item.sku))}</span></td>
+          <td class="num">${item.salePrice === null ? '—' : money(item.salePrice)}</td>
+          <td class="num rent-cell">${money(item.unitPrice)}</td>
           <td class="num">${escapeHtml(term)}</td>
           <td class="num total-cell">${money(item.lineTotal)}</td>
         </tr>`
@@ -119,8 +130,8 @@ function renderHtml(data: RentalQuotePdfData) {
   table.items td { padding: 8px; font-size: 12px; border: 1px solid #e5e3da; vertical-align: middle; }
   table.items .num { text-align: center; white-space: nowrap; }
   table.items .total-cell { color: #ef1818; font-weight: 700; text-align: right; }
-  table.items .incl { font-size: 11px; color: #4a4a4a; line-height: 1.5; }
-  table.items .struck { color: #8a8a8a; text-decoration: line-through; }
+  table.items .sku { font-size: 10.5px; color: #8a8a8a; }
+  table.items .rent-cell { font-weight: 700; }
   table.items .totals-label { text-align: right; font-weight: 800; }
   table.items tr.grand td { font-weight: 800; }
   table.items .notes-cell { font-size: 10.5px; font-weight: 400; color: #4a4a4a; line-height: 1.6; vertical-align: top; text-align: left; }
@@ -154,6 +165,7 @@ function renderHtml(data: RentalQuotePdfData) {
         <th class="num">${t.item}</th>
         <th class="num">${t.qty}</th>
         <th>${t.description}</th>
+        <th class="num">${t.salePrice}</th>
         <th class="num">${t.monthlyPrice}</th>
         <th class="num">${t.period}</th>
         <th class="num">${t.total}</th>
@@ -164,7 +176,7 @@ function renderHtml(data: RentalQuotePdfData) {
     </tbody>
     <tbody>
       <tr class="grand">
-        <td colspan="4" class="notes-cell">${notesInner}</td>
+        <td colspan="5" class="notes-cell">${notesInner}</td>
         <td class="totals-label">${t.total}</td>
         <td class="num total-cell">${money(data.total)}</td>
       </tr>

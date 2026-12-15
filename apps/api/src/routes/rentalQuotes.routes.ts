@@ -2,7 +2,7 @@ import { Router } from 'express'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { z } from 'zod'
-import { rentalLineTotal, rentalMonths, rentalTotal } from '@prodelphusplus/shared'
+import { defaultRentalNotes, rentalLineTotal, rentalMonths, rentalTotal } from '@prodelphusplus/shared'
 import { prisma } from '../lib/prisma.js'
 import { Prisma } from '../../generated/prisma/client.js'
 import { toRentalQuoteDTO } from '../lib/dto.js'
@@ -36,12 +36,13 @@ export const createRentalQuoteSchema = z.object({
   items: z
     .array(
       z.object({
-        rentalItemId: z.string().min(1),
+        productId: z.string().min(1),
         quantity: z.coerce.number().int().positive().max(1000, 'Quantidade acima do limite (1.000)'),
-        /** Valor MENSAL por unidade. Em branco: vale o da tabela (ou o já gravado, ao editar). */
-        unitPrice: z.coerce.number().positive().max(10_000_000).optional(),
+        /** Valor MENSAL do aluguel por unidade, digitado na hora. Não existe valor padrão. */
+        unitPrice: z.coerce.number({ error: 'Informe o valor do aluguel' }).positive().max(10_000_000),
         title: z.string().trim().min(1).optional(),
-        includes: z.string().trim().optional(),
+        description: z.string().trim().optional(),
+        components: z.string().trim().optional(),
       }),
     )
     .min(1, 'Inclua pelo menos um item'),
@@ -59,36 +60,40 @@ export async function resolveRentalQuote(data: CreateRentalQuoteInput, requester
     clientCountry = client.country
   }
 
-  const ids = [...new Set(data.items.map((i) => i.rentalItemId))]
-  const [catalog, requester, existing] = await Promise.all([
-    prisma.rentalItem.findMany({ where: { id: { in: ids }, active: true } }),
+  const ids = [...new Set(data.items.map((i) => i.productId))]
+  const [products, requester, existing] = await Promise.all([
+    prisma.product.findMany({ where: { id: { in: ids }, active: true } }),
     prisma.user.findUniqueOrThrow({ where: { id: requesterId } }),
     quoteId ? prisma.rentalQuote.findUnique({ where: { id: quoteId }, include: { items: true } }) : null,
   ])
-  const byId = new Map(catalog.map((c) => [c.id, c]))
-  // Editar não troca o preço sozinho: o que foi gravado vale mais que a tabela
-  // de hoje. Para atualizar, a pessoa digita o valor atual.
-  const kept = new Map((existing?.items ?? []).filter((i) => i.rentalItemId).map((i) => [i.rentalItemId!, i]))
+  const byId = new Map(products.map((p) => [p.id, p]))
+  // Editando, o preço de venda de referência que já saiu no documento vale mais
+  // que o catálogo de hoje — salvar de novo não troca número sozinho.
+  const keptSale = new Map((existing?.items ?? []).map((i) => [i.productId, i.salePrice]))
 
   const months = rentalMonths(data.periodUnit, data.periods)
+  const pt = data.language === 'PT'
 
   const lines = data.items.map((input, order) => {
-    const item = byId.get(input.rentalItemId)
-    if (!item) throw new HttpError(400, 'Item de aluguel não encontrado ou inativo')
-    const tablePrice = Number(item.priceBRL)
-    const keptLine = kept.get(item.id)
-    const unitPrice = input.unitPrice ?? (keptLine ? Number(keptLine.unitPrice) : tablePrice)
-    if (!centsOk(unitPrice)) throw new HttpError(400, 'Use no máximo duas casas decimais nos valores')
-    const listPrice = keptLine && input.unitPrice === undefined ? Number(keptLine.listPrice) : tablePrice
-    const pt = data.language === 'PT'
+    const product = byId.get(input.productId)
+    if (!product) throw new HttpError(400, 'Produto não encontrado ou inativo')
+    if (!centsOk(input.unitPrice)) throw new HttpError(400, 'Use no máximo duas casas decimais nos valores')
+    const catalogSale = product.priceBRL === null ? null : Number(product.priceBRL)
+    const kept = keptSale.get(product.id)
+    const salePrice = kept !== undefined ? (kept === null ? null : Number(kept)) : catalogSale
+    const localized = (en: string | null, ptText: string | null) => (pt ? (ptText ?? en) : (en ?? ptText))
     return {
-      rentalItemId: item.id,
-      title: input.title ?? (pt ? (item.namePt ?? item.name) : item.name),
-      includes: (input.includes ?? (pt ? (item.includesPt ?? item.includes) : item.includes)) || null,
+      productId: product.id,
+      sku: product.sku,
+      title: input.title ?? product.name,
+      description: (input.description ?? localized(product.description, product.descriptionPt)) || null,
+      components:
+        (input.components ?? (product.kind === 'COMPLETE_MODEL' ? localized(product.components, product.componentsPt) : null)) ||
+        null,
       quantity: input.quantity,
-      listPrice,
-      unitPrice,
-      lineTotal: rentalLineTotal(input.quantity, unitPrice, months),
+      salePrice,
+      unitPrice: input.unitPrice,
+      lineTotal: rentalLineTotal(input.quantity, input.unitPrice, months),
       order,
     }
   })
@@ -106,7 +111,12 @@ export async function resolveRentalQuote(data: CreateRentalQuoteInput, requester
     email: requester.email,
     signatureImageDataUri: await photoToDataUri(requester.signatureUrl ?? undefined),
   }
-  return { lines, total, signature, clientCountry, notes: data.notes?.trim() || null }
+  // Sem texto digitado, as observações já dizem prazo, custo mensal e total.
+  const notes =
+    data.notes === undefined
+      ? defaultRentalNotes(data.language, data.periodUnit, data.periods, lines.map((l) => l.lineTotal))
+      : data.notes.trim() || null
+  return { lines, total, signature, clientCountry, notes }
 }
 
 type Resolved = Awaited<ReturnType<typeof resolveRentalQuote>>
@@ -123,9 +133,11 @@ async function generateFile(quoteNumber: string, data: CreateRentalQuoteInput, r
     periods: data.periods,
     items: r.lines.map((l) => ({
       title: l.title,
-      includes: l.includes,
+      description: l.description,
+      components: l.components,
+      sku: l.sku,
       quantity: l.quantity,
-      listPrice: l.listPrice,
+      salePrice: l.salePrice,
       unitPrice: l.unitPrice,
       lineTotal: l.lineTotal,
     })),
@@ -141,11 +153,13 @@ async function generateFile(quoteNumber: string, data: CreateRentalQuoteInput, r
 
 const itemRows = (lines: Resolved['lines']) =>
   lines.map((l) => ({
-    rentalItemId: l.rentalItemId,
+    productId: l.productId,
+    sku: l.sku,
     title: l.title,
-    includes: l.includes,
+    description: l.description,
+    components: l.components,
     quantity: l.quantity,
-    listPrice: l.listPrice,
+    salePrice: l.salePrice,
     unitPrice: l.unitPrice,
     lineTotal: l.lineTotal,
     order: l.order,

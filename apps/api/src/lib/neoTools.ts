@@ -368,34 +368,6 @@ export async function criarTarefa(args: CriarTarefaArgs, userId: string) {
   return { id: task.id, titulo: task.title, coluna: column.name }
 }
 
-/**
- * Tabela de aluguel (aba "Aluguel" da Tabela de Preços). Só leitura: o preço
- * vem do banco, nunca do modelo. Devolve o total já calculado por item
- * (quantidade × preço quando o preço é "cada") pra o modelo não fazer conta.
- */
-export async function buscarAluguel() {
-  const itens = await prisma.rentalItem.findMany({ where: { active: true }, orderBy: { sortOrder: 'asc' } })
-  return {
-    moeda: 'BRL',
-    itens: itens.map((i) => {
-      const preco = Number(i.priceBRL)
-      return {
-        aluguelId: i.id,
-        nome: i.namePt ?? i.name,
-        nomeEn: i.name,
-        incluso: i.includesPt ?? i.includes,
-        inclusoEn: i.includes,
-        quantidade: i.quantity,
-        precoMensal: money('BRL', preco),
-        precoPor: i.perUnit ? 'cada unidade' : 'item inteiro',
-        totalPorMes: money('BRL', i.perUnit ? preco * i.quantity : preco),
-      }
-    }),
-    observacao:
-      'O preço de aluguel é MENSAL, só em reais. Orçamento de aluguel é um documento próprio (propor_orcamento_aluguel); não existe pedido de aluguel.',
-  }
-}
-
 export async function listarSetores() {
   return prisma.sector.findMany({ select: { name: true, namePt: true }, orderBy: { name: 'asc' } })
 }
@@ -1105,17 +1077,20 @@ interface OrcamentoAluguelArgs {
   periodo: 'MONTH' | 'QUARTER' | 'SEMESTER' | 'YEAR'
   quantidadePeriodos: number
   comentarios?: string
-  itens: { aluguelId: string; quantidade?: number; valorMensal?: number }[]
+  itens: { produtoId: string; quantidade?: number; valorMensal?: number }[]
 }
 
 /**
- * Prévia de orçamento de aluguel. Preço: só o da tabela, ou o valor mensal que
- * a PESSOA ditou — o modelo nunca escolhe um. O total sai da mesma conta
+ * Prévia de orçamento de aluguel. Qualquer produto pode ser alugado e NÃO há
+ * valor padrão: o valor mensal é sempre o que a PESSOA ditou — se faltar, a
+ * proposta é recusada e o modelo pergunta. O total sai da mesma conta
  * (shared/rental.ts) que gera o documento, então prévia e PDF não divergem.
  */
 export async function proporOrcamentoAluguel(args: OrcamentoAluguelArgs, userId: string) {
-  const catalog = await prisma.rentalItem.findMany({ where: { active: true } })
-  const byId = new Map(catalog.map((c) => [c.id, c]))
+  const faltando = (args.itens ?? []).filter((i) => !(Number(i.valorMensal) > 0))
+  if (faltando.length > 0) {
+    throw new HttpError(400, 'Falta o valor mensal do aluguel de cada item — pergunte à pessoa quanto vai custar por mês; não existe valor padrão e você não pode chutar.')
+  }
   const data = createRentalQuoteSchema.parse({
     language: args.idioma ?? 'PT',
     clientPrefix: args.prefixo ?? 'NONE',
@@ -1125,9 +1100,8 @@ export async function proporOrcamentoAluguel(args: OrcamentoAluguelArgs, userId:
     periodUnit: args.periodo,
     periods: args.quantidadePeriodos,
     items: (args.itens ?? []).map((i) => ({
-      rentalItemId: i.aluguelId,
-      // Sem quantidade dita, vale a da tabela (1 set; 20 pinças).
-      quantity: i.quantidade ?? byId.get(i.aluguelId)?.quantity ?? 1,
+      productId: i.produtoId,
+      quantity: i.quantidade ?? 1,
       unitPrice: i.valorMensal,
     })),
   })
@@ -1135,7 +1109,7 @@ export async function proporOrcamentoAluguel(args: OrcamentoAluguelArgs, userId:
 
   const lines = resolved.lines.map(
     (l) =>
-      `• ${l.title} ×${l.quantity} — ${money('BRL', l.unitPrice)}/mês${l.unitPrice !== l.listPrice ? ` (tabela: ${money('BRL', l.listPrice)})` : ''} → ${money('BRL', l.lineTotal)}`,
+      `• ${l.title} ×${l.quantity} — aluguel ${money('BRL', l.unitPrice)}/mês${l.salePrice === null ? '' : ` (preço de venda: ${money('BRL', l.salePrice)})`} → ${money('BRL', l.lineTotal)}`,
   )
   const summary = [
     'Novo orçamento de aluguel',
@@ -1144,7 +1118,7 @@ export async function proporOrcamentoAluguel(args: OrcamentoAluguelArgs, userId:
     ...lines,
     `• Total: ${money('BRL', resolved.total)} (${rentalMonths(data.periodUnit, data.periods)} meses)`,
     `• Idioma: ${data.language === 'PT' ? 'português' : 'inglês'}`,
-    ...(data.notes ? [`• Comentários: ${data.notes}`] : []),
+    `• Observações:\n${resolved.notes ?? '(nenhuma)'}`,
   ].join('\n')
   const pendingAction = createPendingAction('aluguel_criar', summary, data, userId)
   return { pendingAction, summaryForModel: summary }

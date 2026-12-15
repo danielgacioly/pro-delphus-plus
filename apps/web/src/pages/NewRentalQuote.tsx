@@ -1,33 +1,39 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   RENTAL_PERIOD_UNITS,
   clientPrefixLabel,
+  defaultRentalNotes,
   formatAmount,
   rentalLineTotal,
   rentalMonths,
   rentalPeriodLabel,
   rentalTotal,
   type ClientPrefix,
-  type RentalItemDTO,
+  type ProductDTO,
   type RentalPeriodUnit,
   type RentalQuoteDTO,
 } from '@prodelphusplus/shared'
 import { api, getErrorMessage } from '../lib/api'
 import { useToast } from '../context/ToastContext'
 import { ClientPicker } from '../components/ClientPicker'
-import { Alert, Button, Card, DecimalInput, Field, FormSection, Input, Page, Select, Textarea } from '../components/ui'
+import { Alert, Button, Card, Combobox, DecimalInput, Field, FormSection, Input, Page, Select, Textarea } from '../components/ui'
 import { IconTrash } from '../components/icons'
 
 type Lang = 'PT' | 'EN'
 
 interface DraftRow {
-  rentalItemId: string
+  productId: string
+  sku: string
   title: string
-  includes: string
+  /** Só vêm preenchidos em orçamento já salvo (o texto gravado vale); em item novo a API usa o do catálogo. */
+  description?: string | null
+  components?: string | null
+  /** Preço de venda em reais, só referência (somente leitura). */
+  salePrice: string | null
   quantity: string
-  /** Valor mensal por unidade, texto com ponto decimal (ver DecimalInput). */
+  /** Valor mensal por unidade — digitado, sem valor padrão. Texto com ponto decimal (ver DecimalInput). */
   unitPrice: string
 }
 
@@ -38,18 +44,19 @@ const UNIT_LABEL: Record<RentalPeriodUnit, string> = {
   YEAR: 'Ano',
 }
 
-function defaultsFor(item: RentalItemDTO, lang: Lang) {
-  return lang === 'PT'
-    ? { title: item.namePt ?? item.name, includes: item.includesPt ?? item.includes ?? '' }
-    : { title: item.name, includes: item.includes ?? '' }
+async function searchProducts(search: string) {
+  const { data } = await api.get<{ products: ProductDTO[] }>('/products', { params: { search } })
+  return data.products
 }
 
-function rowFor(item: RentalItemDTO, lang: Lang): DraftRow {
+function rowFor(product: ProductDTO): DraftRow {
   return {
-    rentalItemId: item.id,
-    ...defaultsFor(item, lang),
-    quantity: String(item.quantity),
-    unitPrice: item.priceBRL,
+    productId: product.id,
+    sku: product.sku,
+    title: product.name,
+    salePrice: product.priceBRL,
+    quantity: '1',
+    unitPrice: '',
   }
 }
 
@@ -69,13 +76,15 @@ export function NewRentalQuote() {
   const [periods, setPeriods] = useState('1')
   const [rows, setRows] = useState<DraftRow[]>([])
   const [notes, setNotes] = useState('')
+  const [notesEdited, setNotesEdited] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
-  const { data: catalog } = useQuery({
-    queryKey: ['rental-items'],
-    queryFn: async () => (await api.get<{ items: RentalItemDTO[] }>('/rentals')).data.items,
+  const [query, setQuery] = useState('')
+  const { data: suggestions } = useQuery({
+    queryKey: ['rental-product-search', query],
+    queryFn: () => searchProducts(query),
+    enabled: query.trim().length > 0,
   })
-  const catalogById = useMemo(() => new Map((catalog ?? []).map((c) => [c.id, c])), [catalog])
 
   const { data: existing } = useQuery({
     queryKey: ['rental-quote', editId],
@@ -96,16 +105,26 @@ export function NewRentalQuote() {
     setPeriods(String(existing.periods))
     setNotes(existing.notes ?? '')
     setRows(
-      existing.items
-        .filter((i) => i.rentalItemId)
-        .map((i) => ({
-          rentalItemId: i.rentalItemId!,
-          title: i.title,
-          includes: i.includes ?? '',
-          quantity: String(i.quantity),
-          unitPrice: i.unitPrice,
-        })),
+      existing.items.map((i) => ({
+        productId: i.productId,
+        sku: i.sku,
+        title: i.title,
+        description: i.description,
+        components: i.components,
+        salePrice: i.salePrice,
+        quantity: String(i.quantity),
+        unitPrice: i.unitPrice,
+      })),
     )
+    // Observação igual à automática de hoje continua acompanhando as mudanças;
+    // texto que a pessoa mexeu fica como está.
+    const autoNow = defaultRentalNotes(
+      existing.language,
+      existing.periodUnit,
+      existing.periods,
+      existing.items.map((i) => Number(i.lineTotal)),
+    )
+    setNotesEdited((existing.notes ?? '') !== autoNow)
   }, [existing, loadedId])
 
   const periodsNumber = Number(periods)
@@ -116,28 +135,13 @@ export function NewRentalQuote() {
     rentalLineTotal(Number.isInteger(Number(r.quantity)) ? Number(r.quantity) : 0, Number(r.unitPrice) || 0, months),
   )
   const total = rentalTotal(lineTotals)
+  const allPriced = rows.length > 0 && rows.every((r) => Number(r.unitPrice) > 0)
+  const autoNotes =
+    periodsValid && allPriced ? defaultRentalNotes(language, periodUnit, periodsNumber, lineTotals) : ''
+  const shownNotes = notesEdited ? notes : autoNotes
 
   function updateRow(index: number, patch: Partial<DraftRow>) {
     setRows((prev) => prev.map((r, i) => (i === index ? { ...r, ...patch } : r)))
-  }
-
-  function changeLanguage(next: Lang) {
-    // Textos que ainda são o padrão do idioma anterior acompanham a troca;
-    // os que a pessoa editou ficam como estão.
-    setRows((prev) =>
-      prev.map((r) => {
-        const item = catalogById.get(r.rentalItemId)
-        if (!item) return r
-        const before = defaultsFor(item, language)
-        const after = defaultsFor(item, next)
-        return {
-          ...r,
-          title: r.title === before.title ? after.title : r.title,
-          includes: r.includes === before.includes ? after.includes : r.includes,
-        }
-      }),
-    )
-    setLanguage(next)
   }
 
   const save = useMutation({
@@ -147,15 +151,16 @@ export function NewRentalQuote() {
         clientPrefix,
         clientName,
         clientId: clientId ?? undefined,
-        notes: notes.trim() || undefined,
+        notes: shownNotes.trim(),
         periodUnit,
         periods: periodsNumber,
         items: rows.map((r) => ({
-          rentalItemId: r.rentalItemId,
+          productId: r.productId,
           quantity: Number(r.quantity),
           unitPrice: Number(r.unitPrice),
           title: r.title.trim() || undefined,
-          includes: r.includes.trim(),
+          description: r.description ?? undefined,
+          components: r.components ?? undefined,
         })),
       }
       return isEditing
@@ -178,12 +183,10 @@ export function NewRentalQuote() {
     if (!periodsValid) return setError('Informe o prazo com um número inteiro maior que zero.')
     if (rows.length === 0) return setError('Inclua pelo menos um item.')
     if (rows.some((r) => !(Number(r.unitPrice) > 0) || !(Number(r.quantity) >= 1))) {
-      return setError('Todo item precisa de quantidade e valor mensal maiores que zero.')
+      return setError('Digite o valor mensal do aluguel de cada item (não existe valor padrão).')
     }
     save.mutate()
   }
-
-  const available = (catalog ?? []).filter((c) => !rows.some((r) => r.rentalItemId === c.id))
 
   if (isEditing && !existing) {
     return (
@@ -193,13 +196,12 @@ export function NewRentalQuote() {
     )
   }
 
-  const droppedItems = existing ? existing.items.filter((i) => !i.rentalItemId).length : 0
 
   return (
     <Page
       back={{ to: '/orcamentos?tipo=aluguel', label: 'Orçamentos' }}
       title={isEditing ? `Editar orçamento ${existing?.quoteNumber ?? ''}` : 'Novo orçamento de aluguel'}
-      description="Valores mensais, em reais. O total é quantidade × valor mensal × meses do prazo."
+      description="Escolha os simuladores e digite o valor do aluguel por mês, em reais. O total é quantidade × valor mensal × meses do prazo."
     >
       <form onSubmit={submit}>
         {error && (
@@ -207,15 +209,6 @@ export function NewRentalQuote() {
             <Alert tone="error">{error}</Alert>
           </div>
         )}
-        {droppedItems > 0 && (
-          <div className="mb-4">
-            <Alert tone="warning">
-              {droppedItems === 1 ? 'Um item deste orçamento saiu' : `${droppedItems} itens deste orçamento saíram`} da
-              tabela de aluguel e não aparece(m) aqui. Salvar remove-o(s) do orçamento.
-            </Alert>
-          </div>
-        )}
-
         <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_340px]">
           <Card className="space-y-7 p-6">
             <FormSection title="Cliente">
@@ -253,9 +246,9 @@ export function NewRentalQuote() {
             <FormSection title="Itens">
               <div className="space-y-2.5">
                 {rows.map((row, index) => (
-                  <div key={row.rentalItemId} className="rounded-xl border border-neutral-200/70 bg-neutral-50/60 p-3">
+                  <div key={`${row.productId}-${index}`} className="rounded-xl border border-neutral-200/70 bg-neutral-50/60 p-3">
                     <div className="flex flex-wrap items-start gap-3">
-                      <Field label="Item" className="min-w-48 flex-1">
+                      <Field label="Produto" hint={row.sku} className="min-w-48 flex-1">
                         <Input value={row.title} onChange={(e) => updateRow(index, { title: e.target.value })} />
                       </Field>
                       <Field label="Qtd." className="w-20 shrink-0">
@@ -268,20 +261,21 @@ export function NewRentalQuote() {
                           onChange={(e) => updateRow(index, { quantity: e.target.value })}
                         />
                       </Field>
-                      <Field
-                        label="Valor mensal (unid.)"
-                        className="w-40 shrink-0"
-                        hint={
-                          catalogById.get(row.rentalItemId) && Number(row.unitPrice) !== Number(catalogById.get(row.rentalItemId)!.priceBRL)
-                            ? `Tabela: R$ ${formatAmount(catalogById.get(row.rentalItemId)!.priceBRL)}`
-                            : undefined
-                        }
-                      >
+                      <Field label="Preço de venda" className="w-36 shrink-0" hint="Só referência">
+                        <Input
+                          readOnly
+                          tabIndex={-1}
+                          value={row.salePrice === null ? '—' : `R$ ${formatAmount(row.salePrice)}`}
+                          className="bg-neutral-100 text-right text-neutral-600"
+                        />
+                      </Field>
+                      <Field label="Aluguel por mês (unid.)" className="w-44 shrink-0">
                         <DecimalInput
                           value={row.unitPrice}
                           onValueChange={(v) => updateRow(index, { unitPrice: v })}
                           decimals={2}
                           thousands
+                          placeholder="R$ 0,00"
                           className="text-right"
                         />
                       </Field>
@@ -295,33 +289,31 @@ export function NewRentalQuote() {
                         <IconTrash className="h-4 w-4" />
                       </button>
                     </div>
-                    <Field label="Incluso" className="mt-3">
-                      <Textarea rows={2} value={row.includes} onChange={(e) => updateRow(index, { includes: e.target.value })} />
-                    </Field>
                     <p className="tabular mt-2 text-right text-[13px] text-neutral-600">
-                      Total do item: <strong className="text-ink-900">R$ {formatAmount(lineTotals[index])}</strong>
+                      Total do item no prazo: <strong className="text-ink-900">R$ {formatAmount(lineTotals[index])}</strong>
                     </p>
                   </div>
                 ))}
 
-                {available.length > 0 && (
-                  <Select
-                    aria-label="Adicionar item"
-                    value=""
-                    onChange={(e) => {
-                      const item = catalogById.get(e.target.value)
-                      if (item) setRows((prev) => [...prev, rowFor(item, language)])
+                <Field label="Adicionar simulador ou equipamento" hint="Qualquer produto do catálogo pode ser alugado. O valor do aluguel é digitado aqui, na hora.">
+                  <Combobox
+                    options={(suggestions ?? []).map((product) => ({
+                      value: product.id,
+                      label: product.name,
+                      description: product.sku,
+                    }))}
+                    inputValue={query}
+                    onInputValueChange={setQuery}
+                    onSelect={(productId) => {
+                      const product = suggestions?.find((candidate) => candidate.id === productId)
+                      if (product) setRows((prev) => [...prev, rowFor(product)])
+                      setQuery('')
                     }}
-                  >
-                    <option value="">+ Adicionar item da tabela de aluguel…</option>
-                    {available.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {defaultsFor(c, language).title} — R$ {formatAmount(c.priceBRL)}
-                        {c.perUnit ? ' cada' : ''} / mês
-                      </option>
-                    ))}
-                  </Select>
-                )}
+                    placeholder="Buscar por nome ou SKU"
+                    emptyMessage={query.trim() ? 'Nenhum produto encontrado.' : 'Comece a digitar para buscar.'}
+                    filterOptions={false}
+                  />
+                </Field>
               </div>
             </FormSection>
           </Card>
@@ -329,7 +321,7 @@ export function NewRentalQuote() {
           <Card className="flex flex-col gap-5 p-5">
             <FormSection title="Documento">
               <Field label="Idioma">
-                <Select value={language} onChange={(e) => changeLanguage(e.target.value as Lang)}>
+                <Select value={language} onChange={(e) => setLanguage(e.target.value as Lang)}>
                   <option value="PT">Português</option>
                   <option value="EN">English</option>
                 </Select>
@@ -362,8 +354,19 @@ export function NewRentalQuote() {
                 Total
                 <strong className="text-lg text-ink-900">R$ {formatAmount(total)}</strong>
               </p>
-              <Field label="Comentários" className="mt-4" hint="Opcional — sai no rodapé do documento.">
-                <Textarea rows={5} value={notes} onChange={(e) => setNotes(e.target.value)} />
+              <Field
+                label="Observações"
+                className="mt-4"
+                hint="Já vem com prazo, custo mensal e total — edite à vontade para customizar só neste orçamento."
+              >
+                <Textarea
+                  rows={7}
+                  value={shownNotes}
+                  onChange={(e) => {
+                    setNotes(e.target.value)
+                    setNotesEdited(true)
+                  }}
+                />
               </Field>
             </FormSection>
 
