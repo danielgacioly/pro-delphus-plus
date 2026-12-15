@@ -10,9 +10,10 @@ import type {
   ProductMedia,
   Quote,
   QuoteItem,
+  RentalItem,
   User,
 } from '../../generated/prisma/client.js'
-import type { BoxAssignments } from '@prodelphusplus/shared'
+import type { BoxAssignments, RentalItemDTO } from '@prodelphusplus/shared'
 import { prisma } from './prisma.js'
 
 export function toUserDTO(user: User) {
@@ -29,6 +30,20 @@ export function toUserDTO(user: User) {
     signatureUrl: user.signatureUrl,
     catalogLanguage: user.catalogLanguage as 'EN' | 'PT',
     createdAt: user.createdAt.toISOString(),
+  }
+}
+
+export function toRentalItemDTO(item: RentalItem): RentalItemDTO {
+  return {
+    id: item.id,
+    name: item.name,
+    namePt: item.namePt,
+    includes: item.includes,
+    includesPt: item.includesPt,
+    quantity: item.quantity,
+    priceBRL: item.priceBRL.toString(),
+    perUnit: item.perUnit,
+    sortOrder: item.sortOrder,
   }
 }
 

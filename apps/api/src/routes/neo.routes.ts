@@ -33,6 +33,7 @@ import {
   listarClientes,
   buscarCliente,
   listarSetores,
+  buscarAluguel,
   buscarOrcamentos,
   buscarPedidos,
   verificarPendencias,
@@ -267,6 +268,12 @@ const readTools: FunctionDeclaration[] = [
     description:
       'Busca um cliente pelo nome da pessoa ou da instituição. Use antes de propor orçamento pra pegar o clientId real. Se não achar nome exato, a resposta pode vir com "sugestoesPorSemelhanca" (cliente parecido, possível erro de digitação) — nesse caso PERGUNTE à pessoa se é um desses ("Você quis dizer X?") antes de usar o clientId; nunca escolha sozinho.',
     parameters: { type: Type.OBJECT, properties: { nome: { type: Type.STRING } }, required: ['nome'] },
+  },
+  {
+    name: 'buscar_aluguel',
+    description:
+      'Devolve a tabela de aluguel (locação do set e das pinças cirúrgicas): nome, o que está incluso, quantidade, preço (só em reais), se o preço é por unidade ou do item inteiro, e o total já calculado. Use SEMPRE que perguntarem quanto custa alugar/locação/aluguel de set, torre ou pinças — nunca responda preço de aluguel de memória, e nunca procure aluguel em buscar_produtos (não é produto do catálogo).',
+    parameters: { type: Type.OBJECT, properties: {} },
   },
   {
     name: 'listar_setores',
@@ -644,6 +651,8 @@ async function dispatchTool(
       return { result: await listarClientes(toolArgs<Parameters<typeof listarClientes>[0]>(args)) }
     case 'buscar_cliente':
       return { result: await buscarCliente(toolArgs<Parameters<typeof buscarCliente>[0]>(args)) }
+    case 'buscar_aluguel':
+      return { result: await buscarAluguel() }
     case 'listar_setores':
       return { result: await listarSetores() }
     case 'buscar_orcamentos':

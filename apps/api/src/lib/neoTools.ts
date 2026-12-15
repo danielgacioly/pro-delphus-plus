@@ -367,6 +367,33 @@ export async function criarTarefa(args: CriarTarefaArgs, userId: string) {
   return { id: task.id, titulo: task.title, coluna: column.name }
 }
 
+/**
+ * Tabela de aluguel (aba "Aluguel" da Tabela de Preços). Só leitura: o preço
+ * vem do banco, nunca do modelo. Devolve o total já calculado por item
+ * (quantidade × preço quando o preço é "cada") pra o modelo não fazer conta.
+ */
+export async function buscarAluguel() {
+  const itens = await prisma.rentalItem.findMany({ where: { active: true }, orderBy: { sortOrder: 'asc' } })
+  return {
+    moeda: 'BRL',
+    itens: itens.map((i) => {
+      const preco = Number(i.priceBRL)
+      return {
+        nome: i.namePt ?? i.name,
+        nomeEn: i.name,
+        incluso: i.includesPt ?? i.includes,
+        inclusoEn: i.includes,
+        quantidade: i.quantity,
+        preco: money('BRL', preco),
+        precoPor: i.perUnit ? 'cada unidade' : 'item inteiro',
+        total: money('BRL', i.perUnit ? preco * i.quantity : preco),
+      }
+    }),
+    observacao:
+      'Aluguel só existe em reais por enquanto e não é item de orçamento nem de pedido: informe os valores em texto.',
+  }
+}
+
 export async function listarSetores() {
   return prisma.sector.findMany({ select: { name: true, namePt: true }, orderBy: { name: 'asc' } })
 }

@@ -90,6 +90,29 @@ model Sector {
   @@map("sectors")
 }
 
+/// Tabela de aluguel (aba "Aluguel" da Tabela de Preços). Fica separada de
+/// Product de propósito: aluguel é um serviço com preço por período/unidade,
+/// não entra em orçamento, pedido nem no reajuste de preços dos produtos.
+/// Só em reais por enquanto.
+model RentalItem {
+  id          String   @id @default(uuid())
+  sortOrder   Int      @default(0)
+  name        String
+  namePt      String?
+  /// "Incluso" do item (en/pt) — texto livre, uma lista separada por vírgula.
+  includes    String?
+  includesPt  String?
+  quantity    Int      @default(1)
+  priceBRL    Decimal  @db.Decimal(12, 2)
+  /// true = o preço vale por unidade ("cada"); false = preço do item inteiro.
+  perUnit     Boolean  @default(false)
+  active      Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@map("rental_items")
+}
+
 model User {
   id              String        @id @default(uuid())
   name            String

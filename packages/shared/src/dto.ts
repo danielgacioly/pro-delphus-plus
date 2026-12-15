@@ -83,6 +83,21 @@ export interface ProductDTO {
   customizations: ProductCustomizationDTO[]
 }
 
+/** Item da tabela de aluguel — só em reais por enquanto. */
+export interface RentalItemDTO {
+  id: string
+  name: string
+  namePt: string | null
+  includes: string | null
+  includesPt: string | null
+  quantity: number
+  /** Decimal como texto, igual aos preços de produto. */
+  priceBRL: string
+  /** true = o preço vale por unidade ("cada"). */
+  perUnit: boolean
+  sortOrder: number
+}
+
 export interface SectorDTO {
   id: string
   name: string

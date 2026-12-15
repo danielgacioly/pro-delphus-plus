@@ -10,6 +10,7 @@ export function Login() {
   const navigate = useNavigate()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
+  const [rememberMe, setRememberMe] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
 
@@ -18,7 +19,7 @@ export function Login() {
     setError(null)
     setSubmitting(true)
     try {
-      await login(email, password)
+      await login(email, password, rememberMe)
       navigate('/')
     } catch (err) {
       setError(getErrorMessage(err, 'E-mail ou senha inválidos.'))
@@ -67,6 +68,16 @@ export function Login() {
             onChange={(e) => setPassword(e.target.value)}
           />
         </div>
+
+        <label className="flex cursor-pointer items-center gap-2 text-[13px] text-neutral-700">
+          <input
+            type="checkbox"
+            checked={rememberMe}
+            onChange={(e) => setRememberMe(e.target.checked)}
+            className="h-3.5 w-3.5 accent-brand-600"
+          />
+          Lembrar de mim por 30 dias
+        </label>
 
         <Button type="submit" variant="primary" size="lg" disabled={submitting} className="h-10 w-full">
           {submitting ? 'Entrando…' : 'Entrar'}

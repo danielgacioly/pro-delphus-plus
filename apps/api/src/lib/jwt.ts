@@ -13,16 +13,21 @@ export function signAccessToken(payload: AccessTokenPayload) {
   })
 }
 
-export function signRefreshToken(payload: { sub: string }) {
-  return jwt.sign(payload, env.JWT_REFRESH_SECRET, {
-    expiresIn: env.JWT_REFRESH_EXPIRES_IN as jwt.SignOptions['expiresIn'],
-  })
+export interface RefreshTokenPayload {
+  sub: string
+  /** "Lembrar de mim": ausente em tokens antigos (ver sessionPolicy.ts). */
+  remember?: boolean
+}
+
+export function signRefreshToken(payload: { sub: string; remember: boolean }) {
+  const expiresIn = payload.remember ? env.JWT_REFRESH_EXPIRES_IN : env.JWT_REFRESH_SESSION_EXPIRES_IN
+  return jwt.sign(payload, env.JWT_REFRESH_SECRET, { expiresIn: expiresIn as jwt.SignOptions['expiresIn'] })
 }
 
 export function verifyAccessToken(token: string): AccessTokenPayload {
   return jwt.verify(token, env.JWT_ACCESS_SECRET) as AccessTokenPayload
 }
 
-export function verifyRefreshToken(token: string): { sub: string } {
-  return jwt.verify(token, env.JWT_REFRESH_SECRET) as { sub: string }
+export function verifyRefreshToken(token: string): RefreshTokenPayload {
+  return jwt.verify(token, env.JWT_REFRESH_SECRET) as RefreshTokenPayload
 }

@@ -8,6 +8,8 @@ import { localize, localizeSector, oldPriceLabel } from '../lib/catalogTranslati
 import { useClickOutside } from '../lib/useClickOutside'
 import { Alert, Button, EmptyState, Page, SearchField, Skeleton, Toolbar, buttonClasses } from '../components/ui'
 import { IconSliders } from '../components/icons'
+import { RentalTable } from './RentalTable'
+import { cn } from '../lib/cn'
 
 async function fetchProducts(search: string) {
   const { data } = await api.get<{ products: ProductDTO[] }>('/products', {
@@ -115,6 +117,8 @@ export function PriceTable() {
   const lang = user?.catalogLanguage ?? 'EN'
   const [search, setSearch] = useState('')
   const [columns, setColumns] = useState<PriceColumns>(loadStoredColumns)
+  const [mode, setMode] = useState<'sales' | 'rental'>('sales')
+  const rental = mode === 'rental'
   const [exporting, setExporting] = useState(false)
   const [columnsOpen, setColumnsOpen] = useState(false)
   const columnsRef = useRef<HTMLDivElement>(null)
@@ -194,6 +198,34 @@ export function PriceTable() {
       description="Consulta de preços por setor. Para alterar um preço, edite o produto correspondente."
     >
       <Toolbar className="mb-6">
+        {/* Vendas | Aluguel — mesma receita do botão de colunas (buttonClasses),
+            com um interruptor no meio. Aluguel não tem colunas, busca nem PDF. */}
+        <button
+          type="button"
+          role="switch"
+          aria-checked={rental}
+          aria-label="Alternar entre Vendas e Aluguel"
+          onClick={() => setMode(rental ? 'sales' : 'rental')}
+          className={buttonClasses({ className: 'gap-2.5' })}
+        >
+          <span className={cn(rental ? 'text-neutral-500' : 'font-semibold text-ink-900')}>Vendas</span>
+          <span
+            aria-hidden
+            className={cn(
+              'relative h-[18px] w-8 rounded-full transition-colors duration-150',
+              rental ? 'bg-brand-600' : 'bg-neutral-300',
+            )}
+          >
+            <span
+              className={cn(
+                'absolute top-0.5 h-3.5 w-3.5 rounded-full bg-white shadow-sm transition-[left] duration-150',
+                rental ? 'left-[16px]' : 'left-0.5',
+              )}
+            />
+          </span>
+          <span className={cn(rental ? 'font-semibold text-ink-900' : 'text-neutral-500')}>Aluguel</span>
+        </button>
+        {!rental && (<>
         <div ref={columnsRef} className="relative">
           <button
             type="button"
@@ -235,23 +267,26 @@ export function PriceTable() {
         <Button variant="primary" size="md" onClick={exportPdf} disabled={exporting}>
           {exporting ? 'Gerando PDF…' : 'Exportar PDF'}
         </Button>
+        </>)}
       </Toolbar>
 
-      {priceColumnCount === 0 && (
+      {rental && <RentalTable />}
+
+      {!rental && priceColumnCount === 0 && (
         <div className="mb-5">
           <Alert tone="warning">Selecione ao menos uma coluna de preço para visualizar os valores.</Alert>
         </div>
       )}
 
-      {isLoading && <SkeletonGroup />}
+      {!rental && isLoading && <SkeletonGroup />}
 
-      {isError && (
+      {!rental && isError && (
         <Alert tone="error">
           Não foi possível carregar a tabela de preços. Verifique sua conexão e tente novamente.
         </Alert>
       )}
 
-      {!isLoading && !isError && (
+      {!rental && !isLoading && !isError && (
         <div className="space-y-9">
           {grouped.map(([sector, groups], groupIndex) => {
             const total = groups.COMPLETE_MODEL.length + groups.COMPONENT.length
