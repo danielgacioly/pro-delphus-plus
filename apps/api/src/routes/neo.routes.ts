@@ -34,6 +34,7 @@ import {
   buscarCliente,
   listarSetores,
   buscarAluguel,
+  proporOrcamentoAluguel,
   buscarOrcamentos,
   buscarPedidos,
   verificarPendencias,
@@ -48,8 +49,9 @@ import {
   proporRegistroBiblioteca,
   DefaultDescriptionQuestion,
 } from '../lib/neoTools.js'
-import { toQuoteDTO, toClientDTO, toLibraryEntryDTO } from '../lib/dto.js'
+import { toQuoteDTO, toClientDTO, toLibraryEntryDTO, toRentalQuoteDTO } from '../lib/dto.js'
 import { createQuoteRecord, updateQuoteRecord } from './quotes.routes.js'
+import { createRentalQuoteRecord } from './rentalQuotes.routes.js'
 import { createOrderRecord, updateOrderRecord, toOrderDTOFresh } from './orders.routes.js'
 import { createClientRecord, updateClientRecord } from './clients.routes.js'
 import { createLibraryEntryRecord } from './library.routes.js'
@@ -272,7 +274,7 @@ const readTools: FunctionDeclaration[] = [
   {
     name: 'buscar_aluguel',
     description:
-      'Devolve a tabela de aluguel (locação do set e das pinças cirúrgicas): nome, o que está incluso, quantidade, preço (só em reais), se o preço é por unidade ou do item inteiro, e o total já calculado. Use SEMPRE que perguntarem quanto custa alugar/locação/aluguel de set, torre ou pinças — nunca responda preço de aluguel de memória, e nunca procure aluguel em buscar_produtos (não é produto do catálogo).',
+      'Devolve a tabela de aluguel (locação do set e das pinças cirúrgicas): nome, o que está incluso, quantidade, preço MENSAL (só em reais), se o preço é por unidade ou do item inteiro, e o total por mês já calculado (aluguelId serve pra propor_orcamento_aluguel). Use SEMPRE que perguntarem quanto custa alugar/locação/aluguel de set, torre ou pinças — nunca responda preço de aluguel de memória, e nunca procure aluguel em buscar_produtos (não é produto do catálogo).',
     parameters: { type: Type.OBJECT, properties: {} },
   },
   {
@@ -487,6 +489,36 @@ const writeTools: FunctionDeclaration[] = [
     },
   },
   {
+    name: 'propor_orcamento_aluguel',
+    description:
+      'Monta uma prévia de orçamento de ALUGUEL (documento próprio, só em reais, sem pedido) — NÃO grava nada. Antes, tenha com a pessoa: cliente (clientId real de buscar_cliente, ou só o nome), itens do aluguel (aluguelId de buscar_aluguel) e o prazo (período + quantidade, ex.: "2 trimestres"). O valor é MENSAL: o total é quantidade × valor mensal × meses. NUNCA invente preço: sem valorMensal vale o da tabela; só preencha valorMensal se a pessoa ditou outro valor. Se a ferramenta devolver "erro", pergunte o que falta.',
+    parameters: {
+      type: Type.OBJECT,
+      properties: {
+        clientName: { type: Type.STRING, description: 'Nome do cliente como vai no documento' },
+        clientId: { type: Type.STRING, description: 'clienteId de buscar_cliente, se o cliente é do cadastro' },
+        idioma: { type: Type.STRING, enum: ['PT', 'EN'], description: 'Idioma do documento (padrão PT)' },
+        prefixo: { type: Type.STRING, enum: ['NONE', 'MR', 'MS'], description: 'Sr./Sra. (MR/MS) — só se a pessoa disse' },
+        periodo: { type: Type.STRING, enum: ['MONTH', 'QUARTER', 'SEMESTER', 'YEAR'], description: 'Unidade do prazo: mês, trimestre, semestre ou ano' },
+        quantidadePeriodos: { type: Type.NUMBER, description: 'Quantas unidades de prazo (ex.: 2 trimestres → periodo QUARTER, quantidadePeriodos 2)' },
+        comentarios: { type: Type.STRING },
+        itens: {
+          type: Type.ARRAY,
+          items: {
+            type: Type.OBJECT,
+            properties: {
+              aluguelId: { type: Type.STRING, description: 'aluguelId de buscar_aluguel' },
+              quantidade: { type: Type.NUMBER, description: 'Sem isto vale a quantidade da tabela (1 set; 20 pinças)' },
+              valorMensal: { type: Type.NUMBER, description: 'Valor mensal POR UNIDADE em R$, só se a pessoa ditou um valor diferente da tabela' },
+            },
+            required: ['aluguelId'],
+          },
+        },
+      },
+      required: ['clientName', 'periodo', 'quantidadePeriodos', 'itens'],
+    },
+  },
+  {
     name: 'propor_edicao_orcamento',
     description:
       'Monta uma prévia de edição de um orçamento existente — NÃO grava nada. Substitui o orçamento inteiro: pegue os dados atuais com buscar_orcamentos e mande todos os campos e itens, só com as mudanças pedidas aplicadas.',
@@ -676,6 +708,10 @@ async function dispatchTool(
       const { pendingAction, summaryForModel } = await proporOrcamento(toolArgs<Parameters<typeof proporOrcamento>[0]>(args), userId, lastUserText)
       return { result: summaryForModel, pendingAction }
     }
+    case 'propor_orcamento_aluguel': {
+      const { pendingAction, summaryForModel } = await proporOrcamentoAluguel(toolArgs<Parameters<typeof proporOrcamentoAluguel>[0]>(args), userId)
+      return { result: summaryForModel, pendingAction }
+    }
     case 'propor_edicao_orcamento': {
       const { pendingAction, summaryForModel } = await proporEdicaoOrcamento(toolArgs<Parameters<typeof proporEdicaoOrcamento>[0]>(args), userId)
       return { result: summaryForModel, pendingAction }
@@ -725,6 +761,7 @@ const PREVIEW_REPLY: Record<PendingAction['kind'], string> = {
   pedido_editar: 'Montei a prévia da edição do pedido. Confira no cartão abaixo e clique em Confirmar para aplicar.',
   cliente_criar: 'Montei o cadastro do cliente. Confira no cartão abaixo e clique em Confirmar para gravar.',
   cliente_editar: 'Montei a edição do cliente. Confira no cartão abaixo e clique em Confirmar para aplicar.',
+  aluguel_criar: 'Montei a prévia do orçamento de aluguel. Confira no cartão abaixo e clique em Confirmar para gerar.',
   biblioteca_criar: 'Montei a pergunta para a Biblioteca. Confira no cartão abaixo e clique em Confirmar para gravar.',
 }
 
@@ -1033,6 +1070,8 @@ async function executePendingAction(action: PendingAction, userId: string) {
         const { client, aggregate } = await updateClientRecord(clienteId, data as never)
         return { resource: 'client' as const, client: toClientDTO(client, aggregate) }
       }
+      case 'aluguel_criar':
+        return { resource: 'rental_quote' as const, quote: toRentalQuoteDTO(await createRentalQuoteRecord(action.payload as never, userId)) }
       case 'biblioteca_criar':
         return { resource: 'library' as const, entry: toLibraryEntryDTO(await createLibraryEntryRecord(action.payload as never, userId)) }
     }
@@ -1052,6 +1091,8 @@ function describeExecuted(result: ExecutedAction) {
       return `pedido ${result.order.invoiceNumber ?? result.order.orderNumber}`
     case 'client':
       return `cliente ${result.client.name}`
+    case 'rental_quote':
+      return `orçamento de aluguel ${result.quote.quoteNumber}`
     case 'library':
       return `pergunta "${result.entry.question}" na Biblioteca`
   }

@@ -2,6 +2,7 @@
  * O contrato de dados entre API e front: o que cada endpoint devolve (DTO) e o
  * que cada um aceita (Input). Mudar algo aqui é mudar a API.
  */
+import type { RentalPeriodUnit } from './rental.js'
 import type {
   AccountStatus,
   BoxAssignments,
@@ -366,4 +367,35 @@ export interface PriceAdjustmentItemDTO {
   after: number
   /** `null` enquanto o reajuste vale; `false` se o desfazer pulou o produto. */
   restored: boolean | null
+}
+
+/** Orçamento de aluguel (lista própria, só em reais). */
+export interface RentalQuoteDTO {
+  id: string
+  quoteNumber: string
+  language: 'PT' | 'EN'
+  clientPrefix: ClientPrefix
+  clientName: string
+  clientId: string | null
+  clientCountry: string | null
+  notes: string | null
+  periodUnit: RentalPeriodUnit
+  periods: number
+  /** Meses totais do prazo (unidade × quantidade). */
+  months: number
+  total: string
+  pdfUrl: string | null
+  createdAt: string
+  createdBy: { id: string; name: string }
+  items: Array<{
+    rentalItemId: string | null
+    title: string
+    includes: string | null
+    quantity: number
+    /** Valor mensal por unidade, como cobrado. */
+    unitPrice: string
+    /** Valor mensal da tabela quando o item foi orçado; diferente de `unitPrice` = preço negociado. */
+    listPrice: string
+    lineTotal: string
+  }>
 }

@@ -11,9 +11,11 @@ import type {
   Quote,
   QuoteItem,
   RentalItem,
+  RentalQuote,
+  RentalQuoteItem,
   User,
 } from '../../generated/prisma/client.js'
-import type { BoxAssignments, RentalItemDTO } from '@prodelphusplus/shared'
+import { rentalMonths, type BoxAssignments, type RentalItemDTO, type RentalQuoteDTO } from '@prodelphusplus/shared'
 import { prisma } from './prisma.js'
 
 export function toUserDTO(user: User) {
@@ -44,6 +46,43 @@ export function toRentalItemDTO(item: RentalItem): RentalItemDTO {
     priceBRL: item.priceBRL.toString(),
     perUnit: item.perUnit,
     sortOrder: item.sortOrder,
+  }
+}
+
+export function toRentalQuoteDTO(
+  quote: RentalQuote & {
+    items: RentalQuoteItem[]
+    createdBy: { id: string; name: string }
+    client: { country: string | null } | null
+  },
+): RentalQuoteDTO {
+  return {
+    id: quote.id,
+    quoteNumber: quote.quoteNumber,
+    language: quote.language === 'EN' ? 'EN' : 'PT',
+    clientPrefix: quote.clientPrefix,
+    clientName: quote.clientName,
+    clientId: quote.clientId,
+    clientCountry: quote.client?.country ?? null,
+    notes: quote.notes,
+    periodUnit: quote.periodUnit,
+    periods: quote.periods,
+    months: rentalMonths(quote.periodUnit, quote.periods),
+    total: quote.total.toString(),
+    pdfUrl: quote.pdfUrl,
+    createdAt: quote.createdAt.toISOString(),
+    createdBy: quote.createdBy,
+    items: quote.items
+      .toSorted((a, b) => a.order - b.order)
+      .map((i) => ({
+        rentalItemId: i.rentalItemId,
+        title: i.title,
+        includes: i.includes,
+        quantity: i.quantity,
+        unitPrice: i.unitPrice.toString(),
+        listPrice: i.listPrice.toString(),
+        lineTotal: i.lineTotal.toString(),
+      })),
   }
 }
 

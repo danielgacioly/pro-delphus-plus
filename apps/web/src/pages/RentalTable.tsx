@@ -14,8 +14,8 @@ async function fetchRentals() {
 }
 
 const text = {
-  PT: { item: 'Item', included: 'Incluso', quantity: 'Qtd.', price: 'Valor', each: 'cada', edit: 'Editar valor' },
-  EN: { item: 'Item', included: 'Included', quantity: 'Qty', price: 'Price', each: 'each', edit: 'Edit price' },
+  PT: { item: 'Item', included: 'Incluso', quantity: 'Qtd.', price: 'Valor mensal', each: 'cada', edit: 'Editar valor' },
+  EN: { item: 'Item', included: 'Included', quantity: 'Qty', price: 'Monthly price', each: 'each', edit: 'Edit price' },
 } satisfies Record<CatalogLanguage, Record<string, string>>
 
 const headClass = 'border-b border-neutral-200/70 px-4 py-2.5 text-left text-[12px] font-semibold text-neutral-600'

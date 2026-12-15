@@ -18,6 +18,7 @@ import { neoRouter } from './routes/neo.routes.js'
 import { exchangeRouter } from './routes/exchange.routes.js'
 import { libraryRouter } from './routes/library.routes.js'
 import { rentalsRouter } from './routes/rentals.routes.js'
+import { rentalQuotesRouter } from './routes/rentalQuotes.routes.js'
 import { errorHandler } from './middleware/errorHandler.js'
 import { apiLimiter, authLimiter, securityHeaders } from './middleware/security.js'
 
@@ -102,6 +103,7 @@ app.use('/api/neo', neoRouter)
 app.use('/api/exchange-rates', exchangeRouter)
 app.use('/api/library', libraryRouter)
 app.use('/api/rentals', rentalsRouter)
+app.use('/api/rental-quotes', rentalQuotesRouter)
 
 app.use(errorHandler)
 

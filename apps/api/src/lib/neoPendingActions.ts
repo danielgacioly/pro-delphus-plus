@@ -8,6 +8,7 @@ export type PendingActionKind =
   | 'cliente_criar'
   | 'cliente_editar'
   | 'biblioteca_criar'
+  | 'aluguel_criar'
 
 export interface PendingAction {
   id: string

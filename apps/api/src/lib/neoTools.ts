@@ -6,9 +6,10 @@ import { missingPostOrderDocs } from '../domain/orderDocuments.js'
 import { clientBodySchema } from '../routes/clients.routes.js'
 import { ensureColumns } from '../routes/tasks.routes.js'
 import { libraryEntrySchema, searchLibraryEntries } from '../routes/library.routes.js'
+import { createRentalQuoteSchema, resolveRentalQuote } from '../routes/rentalQuotes.routes.js'
 import { createPendingAction } from './neoPendingActions.js'
 import { defaultQuoteNotes } from './quoteI18n.js'
-import { clientPrefixLabel, hasSpecialPrice } from '@prodelphusplus/shared'
+import { clientPrefixLabel, hasSpecialPrice, rentalMonths, rentalPeriodLabel } from '@prodelphusplus/shared'
 import { HttpError } from '../middleware/errorHandler.js'
 import { normalize, bestMatches } from './fuzzyMatch.js'
 import { declaredExportScope, declaredPrepayment, saidYesToDefault } from './neoConsent.js'
@@ -379,18 +380,19 @@ export async function buscarAluguel() {
     itens: itens.map((i) => {
       const preco = Number(i.priceBRL)
       return {
+        aluguelId: i.id,
         nome: i.namePt ?? i.name,
         nomeEn: i.name,
         incluso: i.includesPt ?? i.includes,
         inclusoEn: i.includes,
         quantidade: i.quantity,
-        preco: money('BRL', preco),
+        precoMensal: money('BRL', preco),
         precoPor: i.perUnit ? 'cada unidade' : 'item inteiro',
-        total: money('BRL', i.perUnit ? preco * i.quantity : preco),
+        totalPorMes: money('BRL', i.perUnit ? preco * i.quantity : preco),
       }
     }),
     observacao:
-      'Aluguel só existe em reais por enquanto e não é item de orçamento nem de pedido: informe os valores em texto.',
+      'O preço de aluguel é MENSAL, só em reais. Orçamento de aluguel é um documento próprio (propor_orcamento_aluguel); não existe pedido de aluguel.',
   }
 }
 
@@ -1091,5 +1093,59 @@ export async function proporRegistroBiblioteca(
     `• Tópicos: ${[...products.map((p) => p.name), ...clients.map((c) => c.name)].join(', ')}`,
   ].join('\n')
   const pendingAction = createPendingAction('biblioteca_criar', summary, data, userId)
+  return { pendingAction, summaryForModel: summary }
+}
+
+
+interface OrcamentoAluguelArgs {
+  clientName: string
+  clientId?: string
+  idioma?: 'PT' | 'EN'
+  prefixo?: 'NONE' | 'MR' | 'MS'
+  periodo: 'MONTH' | 'QUARTER' | 'SEMESTER' | 'YEAR'
+  quantidadePeriodos: number
+  comentarios?: string
+  itens: { aluguelId: string; quantidade?: number; valorMensal?: number }[]
+}
+
+/**
+ * Prévia de orçamento de aluguel. Preço: só o da tabela, ou o valor mensal que
+ * a PESSOA ditou — o modelo nunca escolhe um. O total sai da mesma conta
+ * (shared/rental.ts) que gera o documento, então prévia e PDF não divergem.
+ */
+export async function proporOrcamentoAluguel(args: OrcamentoAluguelArgs, userId: string) {
+  const catalog = await prisma.rentalItem.findMany({ where: { active: true } })
+  const byId = new Map(catalog.map((c) => [c.id, c]))
+  const data = createRentalQuoteSchema.parse({
+    language: args.idioma ?? 'PT',
+    clientPrefix: args.prefixo ?? 'NONE',
+    clientName: args.clientName,
+    clientId: args.clientId || undefined,
+    notes: args.comentarios,
+    periodUnit: args.periodo,
+    periods: args.quantidadePeriodos,
+    items: (args.itens ?? []).map((i) => ({
+      rentalItemId: i.aluguelId,
+      // Sem quantidade dita, vale a da tabela (1 set; 20 pinças).
+      quantity: i.quantidade ?? byId.get(i.aluguelId)?.quantity ?? 1,
+      unitPrice: i.valorMensal,
+    })),
+  })
+  const resolved = await resolveRentalQuote(data, userId)
+
+  const lines = resolved.lines.map(
+    (l) =>
+      `• ${l.title} ×${l.quantity} — ${money('BRL', l.unitPrice)}/mês${l.unitPrice !== l.listPrice ? ` (tabela: ${money('BRL', l.listPrice)})` : ''} → ${money('BRL', l.lineTotal)}`,
+  )
+  const summary = [
+    'Novo orçamento de aluguel',
+    `• Cliente: ${data.clientName}`,
+    `• Prazo: ${rentalPeriodLabel(data.periodUnit, data.periods, 'PT')}`,
+    ...lines,
+    `• Total: ${money('BRL', resolved.total)} (${rentalMonths(data.periodUnit, data.periods)} meses)`,
+    `• Idioma: ${data.language === 'PT' ? 'português' : 'inglês'}`,
+    ...(data.notes ? [`• Comentários: ${data.notes}`] : []),
+  ].join('\n')
+  const pendingAction = createPendingAction('aluguel_criar', summary, data, userId)
   return { pendingAction, summaryForModel: summary }
 }

@@ -11,6 +11,7 @@ export interface ChatMessage {
 
 export type ConfirmResult =
   | { resource: 'quote'; quote: { quoteNumber: string } }
+  | { resource: 'rental_quote'; quote: { quoteNumber: string } }
   | { resource: 'order'; order: { orderNumber: number } }
   | { resource: 'client'; client: { name: string } }
   | { resource: 'library'; entry: { question: string } }
@@ -25,6 +26,7 @@ export interface PendingAction {
     | 'cliente_criar'
     | 'cliente_editar'
     | 'biblioteca_criar'
+    | 'aluguel_criar'
   summary: string
 }
 
@@ -36,6 +38,7 @@ export const KIND_LABEL: Record<PendingAction['kind'], string> = {
   cliente_criar: 'Criar cliente',
   cliente_editar: 'Editar cliente',
   biblioteca_criar: 'Cadastrar na Biblioteca',
+  aluguel_criar: 'Criar orçamento de aluguel',
 }
 
 /** Falha da conversa com uma mensagem já pronta para mostrar à pessoa. */
@@ -129,6 +132,7 @@ export async function cancelAction(id: string) {
 export function describeConfirmResult(kind: PendingAction['kind'], result: ConfirmResult) {
   const label = KIND_LABEL[kind]
   if (result.resource === 'quote') return `${label} — feito: orçamento ${result.quote.quoteNumber}.`
+  if (result.resource === 'rental_quote') return `${label} — feito: orçamento de aluguel ${result.quote.quoteNumber}.`
   if (result.resource === 'order') return `${label} — feito: pedido ${result.order.orderNumber}.`
   if (result.resource === 'library') return `${label} — feito: "${result.entry.question}".`
   return `${label} — feito: ${result.client.name}.`

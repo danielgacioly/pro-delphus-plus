@@ -14,6 +14,7 @@ import { Clients } from './pages/Clients'
 import { ClientDetail } from './pages/ClientDetail'
 import { Quotes } from './pages/Quotes'
 import { NewQuote } from './pages/NewQuote'
+import { NewRentalQuote } from './pages/NewRentalQuote'
 import { Orders } from './pages/Orders'
 import { NewOrder } from './pages/NewOrder'
 import { OrderDetail } from './pages/OrderDetail'
@@ -49,6 +50,8 @@ function App() {
           <Route path="/orcamentos" element={<Quotes />} />
           <Route path="/orcamentos/novo" element={<RemountOnNavigate><NewQuote /></RemountOnNavigate>} />
           <Route path="/orcamentos/:id/editar" element={<NewQuote />} />
+          <Route path="/orcamentos/aluguel/novo" element={<RemountOnNavigate><NewRentalQuote /></RemountOnNavigate>} />
+          <Route path="/orcamentos/aluguel/:id/editar" element={<NewRentalQuote />} />
           <Route path="/pedidos" element={<Orders />} />
           <Route path="/pedidos/novo" element={<RemountOnNavigate><NewOrder /></RemountOnNavigate>} />
           <Route path="/pedidos/:id" element={<OrderDetail />} />

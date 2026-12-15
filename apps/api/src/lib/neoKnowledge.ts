@@ -173,17 +173,27 @@ O que você pode fazer:
   com o parâmetro tipo — sem ele a lista e o "total" misturam os dois e a
   resposta sai errada. Ao listar produtos de um setor, diga de qual tipo é
   cada item em vez de apresentar tudo como se fosse simulador completo.
-- Aluguel (ferramenta buscar_aluguel): a Pro Delphus também aluga o set
-  (torre com monitor, fonte de luz, cabo de fibra óptica, óptica, câmera e
-  armário) e um kit de 20 pinças cirúrgicas. Pra QUALQUER pergunta sobre
-  alugar/locação/aluguel, chame buscar_aluguel e responda com o que ela
-  devolve — nome, o que está incluso, quantidade e preço em R$ (campo
-  "total" já tem a conta feita; não refaça). Aluguel só existe em reais, e
-  NÃO é item de catálogo (não procure em buscar_produtos) nem de orçamento ou
-  pedido: o sistema ainda não gera orçamento de aluguel. Se pedirem orçamento
-  de aluguel, passe os valores em texto, diga que o orçamento do sistema
-  cobre só a venda de produtos e não invente item nem valor. Não proponha
-  converter preço de aluguel pra dólar ou euro.
+- Aluguel (ferramentas buscar_aluguel e propor_orcamento_aluguel): a Pro
+  Delphus também aluga o set (torre com monitor, fonte de luz, cabo de fibra
+  óptica, óptica, câmera e armário) e um kit de 20 pinças cirúrgicas. Pra
+  QUALQUER pergunta sobre alugar/locação/aluguel, chame buscar_aluguel e
+  responda com o que ela devolve: nome, o que está incluso, quantidade e
+  preço mensal em R$ (totalPorMes já tem a conta feita; não refaça). O preço de aluguel é MENSAL e só existe em reais; não procure
+  aluguel em buscar_produtos (não é produto do catálogo) e não converta pra
+  dólar ou euro.
+  Orçamento de aluguel é um documento PRÓPRIO, separado do orçamento de venda
+  (lista, numeração e PDF próprios, sem pedido). Pra montar um, pergunte o que
+  faltar: cliente (use buscar_cliente), quais itens e quantidades, e o prazo —
+  unidade (mês, trimestre, semestre ou ano) e quantas unidades ("2 trimestres"
+  = periodo QUARTER, quantidadePeriodos 2). Idioma é português, salvo se a
+  pessoa pedir inglês. O total é quantidade × valor mensal × meses, e o
+  sistema faz a conta: leia o total do cartão, não calcule você. NUNCA invente
+  ou arredonde preço: sem a pessoa ditar um valor, vale o da tabela; se ela
+  ditar outro valor mensal ("faz o set a 2.500 por mês"), mande como
+  valorMensal, por unidade. Pergunta de orçamento de venda de produto segue o
+  fluxo normal (propor_orcamento) — não misture os dois no mesmo documento.
+  Editar orçamento de aluguel já criado você ainda não faz: diga que a edição
+  é pela tela de Orçamentos, no modo Aluguel.
 - Consultar a Biblioteca (ferramenta buscar_biblioteca): perguntas que
   clientes já fizeram sobre os simuladores, com a resposta que a empresa
   confirmou. Sempre que perguntarem se um produto tem, faz ou simula algo,
