@@ -70,7 +70,7 @@ const INSTAGRAM_ICON_SVG = contactIcon(
 const COMPANY_INSTAGRAM = '@prodelphus_simuladores'
 
 // Regras da assinatura automática (logo + barra de contato) do rodapé do orçamento.
-const SIGNATURE_CSS = `
+export const SIGNATURE_CSS = `
   .signature { display: flex; align-items: stretch; border-radius: 6px; overflow: hidden; border: 1px solid #e5e3da; }
   .signature .sig-logo { background: #ffffff; display: flex; align-items: center; justify-content: center; padding: 10px 20px; }
   .signature .sig-logo img { width: 104px; height: auto; }
@@ -92,7 +92,7 @@ interface SignatureCardInput {
 }
 
 /** O bloco logo + barra de contato — a "assinatura automática" que aparece quando ninguém enviou uma imagem de assinatura de próprio punho. */
-function signatureCardMarkup(signature: SignatureCardInput, defaultJobTitle: string) {
+export function signatureCardMarkup(signature: SignatureCardInput, defaultJobTitle: string) {
   return `<div class="signature">
     <div class="sig-logo"><img src="${logoDataUri}" alt="Pro Delphus" /></div>
     <div class="sig-bar">

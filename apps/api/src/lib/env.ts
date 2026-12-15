@@ -36,7 +36,10 @@ const envSchema = z.object({
   JWT_ACCESS_SECRET: secret('JWT_ACCESS_SECRET'),
   JWT_REFRESH_SECRET: secret('JWT_REFRESH_SECRET'),
   JWT_ACCESS_EXPIRES_IN: z.string().default('15m'),
+  /** Sessão com "Lembrar de mim" marcado. */
   JWT_REFRESH_EXPIRES_IN: z.string().default('30d'),
+  /** Sessão sem "Lembrar de mim": cookie de navegador, e o token também vence em 1 dia. */
+  JWT_REFRESH_SESSION_EXPIRES_IN: z.string().default('1d'),
 
   UPLOADS_DIR: z.string().default('./uploads'),
 

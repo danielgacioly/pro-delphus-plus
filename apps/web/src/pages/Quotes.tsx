@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { clientPrefixLabel, formatAmount, type QuoteDTO, type QuoteLanguage } from '@prodelphusplus/shared'
 import { api, getErrorMessage } from '../lib/api'
@@ -12,6 +12,7 @@ import {
   buttonClasses,
   ButtonLink,
   EmptyState,
+  ModeSwitch,
   Page,
   SearchField,
   SegmentedControl,
@@ -27,6 +28,7 @@ import {
   Tr,
 } from '../components/ui'
 import { IconCopy, IconPlus, IconQuote, IconPencil, IconTrash } from '../components/icons'
+import { RentalQuotesList } from './RentalQuotesList'
 
 async function fetchQuotes() {
   const { data } = await api.get<{ quotes: QuoteDTO[] }>('/quotes')
@@ -58,6 +60,9 @@ export function Quotes() {
   const toast = useToast()
   const { data: quotes, isLoading, isError } = useQuery({ queryKey: ['quotes'], queryFn: fetchQuotes })
   const isAdmin = user?.role === 'ADMIN'
+  // Vendas | Aluguel: lista separada, escolhida pela URL para sobreviver a F5 e ao voltar do formulário.
+  const [searchParams, setSearchParams] = useSearchParams()
+  const rental = searchParams.get('tipo') === 'aluguel'
 
   const [scope, setScope] = useState<'all' | 'mine'>('all')
   const [yearFilter, setYearFilter] = useState('all')
@@ -97,6 +102,11 @@ export function Quotes() {
       description="Gere orçamentos automáticos em PDF ou Excel buscando por nome ou SKU."
     >
       <Toolbar className="mb-4">
+        <ModeSwitch
+          rental={rental}
+          onChange={(r) => setSearchParams(r ? { tipo: 'aluguel' } : {}, { replace: true })}
+        />
+        {!rental && (<>
         <SegmentedControl
           aria-label="Escopo"
           value={scope}
@@ -144,9 +154,12 @@ export function Quotes() {
           <IconPlus className="h-4 w-4" />
           Novo orçamento
         </ButtonLink>
+        </>)}
       </Toolbar>
 
-      <TableShell>
+      {rental && <RentalQuotesList />}
+
+      {!rental && <TableShell>
         <Table>
           <THead>
             <tr>
@@ -257,9 +270,9 @@ export function Quotes() {
             }
           />
         )}
-      </TableShell>
+      </TableShell>}
 
-      {deletingQuote && (
+      {!rental && deletingQuote && (
         <ConfirmDeleteModal
           title={`Excluir orçamento ${deletingQuote.quoteNumber}?`}
           description="O orçamento e os arquivos PDF/Excel gerados serão removidos definitivamente."

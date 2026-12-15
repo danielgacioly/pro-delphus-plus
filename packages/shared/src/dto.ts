@@ -2,6 +2,7 @@
  * O contrato de dados entre API e front: o que cada endpoint devolve (DTO) e o
  * que cada um aceita (Input). Mudar algo aqui é mudar a API.
  */
+import type { RentalPeriodUnit } from './rental.js'
 import type {
   AccountStatus,
   BoxAssignments,
@@ -81,6 +82,21 @@ export interface ProductDTO {
   media: ProductMediaDTO[]
   brochures: ProductBrochureDTO[]
   customizations: ProductCustomizationDTO[]
+}
+
+/** Item da tabela de aluguel — só em reais por enquanto. */
+export interface RentalItemDTO {
+  id: string
+  name: string
+  namePt: string | null
+  includes: string | null
+  includesPt: string | null
+  quantity: number
+  /** Decimal como texto, igual aos preços de produto. */
+  priceBRL: string
+  /** true = o preço vale por unidade ("cada"). */
+  perUnit: boolean
+  sortOrder: number
 }
 
 export interface SectorDTO {
@@ -351,4 +367,35 @@ export interface PriceAdjustmentItemDTO {
   after: number
   /** `null` enquanto o reajuste vale; `false` se o desfazer pulou o produto. */
   restored: boolean | null
+}
+
+/** Orçamento de aluguel (lista própria, só em reais). */
+export interface RentalQuoteDTO {
+  id: string
+  quoteNumber: string
+  language: 'PT' | 'EN'
+  clientPrefix: ClientPrefix
+  clientName: string
+  clientId: string | null
+  clientCountry: string | null
+  notes: string | null
+  periodUnit: RentalPeriodUnit
+  periods: number
+  /** Meses totais do prazo (unidade × quantidade). */
+  months: number
+  total: string
+  pdfUrl: string | null
+  createdAt: string
+  createdBy: { id: string; name: string }
+  items: Array<{
+    rentalItemId: string | null
+    title: string
+    includes: string | null
+    quantity: number
+    /** Valor mensal por unidade, como cobrado. */
+    unitPrice: string
+    /** Valor mensal da tabela quando o item foi orçado; diferente de `unitPrice` = preço negociado. */
+    listPrice: string
+    lineTotal: string
+  }>
 }

@@ -23,10 +23,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     restoreSession()
   }, [])
 
-  async function login(email: string, password: string) {
+  async function login(email: string, password: string, rememberMe: boolean) {
     const { data } = await api.post<{ accessToken: string; user: UserDTO }>('/auth/login', {
       email,
       password,
+      rememberMe,
     })
     setAccessToken(data.accessToken)
     setUser(data.user)

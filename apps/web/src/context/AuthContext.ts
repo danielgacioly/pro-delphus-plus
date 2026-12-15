@@ -12,7 +12,7 @@ import type { UserDTO } from '@prodelphusplus/shared'
 interface AuthContextValue {
   user: UserDTO | null
   loading: boolean
-  login: (email: string, password: string) => Promise<void>
+  login: (email: string, password: string, rememberMe: boolean) => Promise<void>
   logout: () => Promise<void>
   setUser: (user: UserDTO) => void
 }

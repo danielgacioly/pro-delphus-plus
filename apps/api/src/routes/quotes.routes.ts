@@ -64,7 +64,7 @@ const RESIZABLE_MIME = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/w
 // folga; o arquivo original em si (usado no catálogo) não é tocado.
 const MAX_EMBED_DIMENSION = 400
 
-async function photoToDataUri(url: string | undefined): Promise<string | null> {
+export async function photoToDataUri(url: string | undefined): Promise<string | null> {
   if (!url) return null
   try {
     const filePath = path.join(path.resolve(env.UPLOADS_DIR), storageFilename(url))

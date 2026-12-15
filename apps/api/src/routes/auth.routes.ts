@@ -4,7 +4,8 @@ import { z } from 'zod'
 import { MIN_PASSWORD_LENGTH } from '@prodelphusplus/shared'
 import { prisma } from '../lib/prisma.js'
 import { COOKIE_SECURE } from '../lib/env.js'
-import { signAccessToken, signRefreshToken, verifyRefreshToken } from '../lib/jwt.js'
+import { signAccessToken, signRefreshToken, verifyRefreshToken, type RefreshTokenPayload } from '../lib/jwt.js'
+import { isRememberedSession, refreshCookieMaxAge } from '../lib/sessionPolicy.js'
 import { asyncHandler, HttpError } from '../middleware/errorHandler.js'
 import { requireAuth } from '../middleware/auth.js'
 import { toUserDTO } from '../lib/dto.js'
@@ -13,24 +14,20 @@ import { upload, publicUrlFor, deleteStoredFile } from '../storage/local.js'
 export const authRouter = Router()
 
 const REFRESH_COOKIE = 'pd_refresh_token'
-// Precisa bater com JWT_REFRESH_EXPIRES_IN em env.ts — é o que faz a sessão
-// persistir por uso, não só por login: cada /refresh bem-sucedido reemite o
-// cookie com esta mesma janela a partir de agora (ver setRefreshCookie).
-const REFRESH_COOKIE_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000
 
 /**
  * Grava o cookie de sessão. Chamada tanto no login quanto em cada refresh
- * bem-sucedido — é essa segunda chamada que faz a janela de 30 dias
- * "escorregar" a cada uso, em vez de vencer num prazo fixo contado do login.
- * Quem abre o sistema pelo menos uma vez a cada 30 dias nunca é deslogado;
- * só quem some por mais tempo que isso precisa entrar de novo.
+ * bem-sucedido. Com "Lembrar de mim" a janela de 30 dias "escorrega" a cada
+ * uso (quem abre o sistema ao menos uma vez a cada 30 dias nunca é deslogado);
+ * sem ele o cookie é de sessão e morre quando o navegador fecha. O token
+ * correspondente vence no mesmo prazo (ver signRefreshToken).
  */
-function setRefreshCookie(res: Response, token: string) {
+function setRefreshCookie(res: Response, token: string, remember: boolean) {
   res.cookie(REFRESH_COOKIE, token, {
     httpOnly: true,
     secure: COOKIE_SECURE,
     sameSite: 'lax',
-    maxAge: REFRESH_COOKIE_MAX_AGE_MS,
+    maxAge: refreshCookieMaxAge(remember),
     // Path '/' (e não '/api/auth') de propósito: o navegador precisa enviar
     // este cookie também nas requisições de /uploads, que passaram a exigir
     // sessão — fotos em <img> e PDFs abertos em nova aba não têm como
@@ -42,12 +39,13 @@ function setRefreshCookie(res: Response, token: string) {
 const loginSchema = z.object({
   email: z.string().email(),
   password: z.string().min(1),
+  rememberMe: z.boolean().optional().default(false),
 })
 
 authRouter.post(
   '/login',
   asyncHandler(async (req, res) => {
-    const { email, password } = loginSchema.parse(req.body)
+    const { email, password, rememberMe } = loginSchema.parse(req.body)
 
     const user = await prisma.user.findUnique({ where: { email } })
     if (!user) {
@@ -70,8 +68,8 @@ authRouter.post(
     }
 
     const accessToken = signAccessToken({ sub: user.id, role: user.role })
-    const refreshToken = signRefreshToken({ sub: user.id })
-    setRefreshCookie(res, refreshToken)
+    const refreshToken = signRefreshToken({ sub: user.id, remember: rememberMe })
+    setRefreshCookie(res, refreshToken, rememberMe)
 
     res.json({ accessToken, user: toUserDTO(user) })
   }),
@@ -120,7 +118,7 @@ authRouter.post(
       throw new HttpError(401, 'Sessão expirada')
     }
 
-    let payload: { sub: string }
+    let payload: RefreshTokenPayload
     try {
       payload = verifyRefreshToken(token)
     } catch {
@@ -138,7 +136,8 @@ authRouter.post(
     // do login, e quem usasse o sistema todo santo dia ainda caía fora depois
     // de exatos 30 dias — o mecanismo renovava o token de acesso (15 min) mas
     // nunca o cookie que o sustenta.
-    setRefreshCookie(res, signRefreshToken({ sub: user.id }))
+    const remember = isRememberedSession(payload)
+    setRefreshCookie(res, signRefreshToken({ sub: user.id, remember }), remember)
     res.json({ accessToken, user: toUserDTO(user) })
   }),
 )

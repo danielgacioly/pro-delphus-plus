@@ -90,6 +90,88 @@ model Sector {
   @@map("sectors")
 }
 
+/// Tabela de aluguel (aba "Aluguel" da Tabela de Preços). Fica separada de
+/// Product de propósito: aluguel é um serviço com preço por período/unidade,
+/// não entra em orçamento, pedido nem no reajuste de preços dos produtos.
+/// Só em reais por enquanto.
+model RentalItem {
+  id          String   @id @default(uuid())
+  sortOrder   Int      @default(0)
+  name        String
+  namePt      String?
+  /// "Incluso" do item (en/pt) — texto livre, uma lista separada por vírgula.
+  includes    String?
+  includesPt  String?
+  quantity    Int      @default(1)
+  priceBRL    Decimal  @db.Decimal(12, 2)
+  /// true = o preço vale por unidade ("cada"); false = preço do item inteiro.
+  perUnit     Boolean  @default(false)
+  active      Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  quoteItems RentalQuoteItem[]
+
+  @@map("rental_items")
+}
+
+enum RentalPeriodUnit {
+  MONTH
+  QUARTER
+  SEMESTER
+  YEAR
+}
+
+/// Orçamento de aluguel: lista e numeração próprias (AL-aammdd-NN), só em
+/// reais, sem pedido. O valor dos itens é MENSAL; total = quantidade × valor
+/// mensal × meses do prazo (ver packages/shared/src/rental.ts).
+model RentalQuote {
+  id           String           @id @default(uuid())
+  quoteNumber  String           @unique
+  language     QuoteLanguage    @default(PT)
+  clientPrefix ClientPrefix     @default(NONE)
+  /// Snapshot do nome na emissão, como em Quote.
+  clientName   String
+  clientId     String?
+  client       Client?          @relation(fields: [clientId], references: [id], onDelete: SetNull)
+  notes        String?
+  periodUnit   RentalPeriodUnit @default(MONTH)
+  periods      Int              @default(1)
+  total        Decimal          @db.Decimal(12, 2)
+  pdfUrl       String?
+  createdAt    DateTime         @default(now())
+  updatedAt    DateTime         @updatedAt
+
+  createdById String
+  createdBy   User   @relation("RentalQuoteCreatedBy", fields: [createdById], references: [id])
+
+  items RentalQuoteItem[]
+
+  @@map("rental_quotes")
+}
+
+model RentalQuoteItem {
+  id           String      @id @default(uuid())
+  quoteId      String
+  quote        RentalQuote @relation(fields: [quoteId], references: [id], onDelete: Cascade)
+  /// Null se o item de aluguel for removido da tabela depois: o orçamento já
+  /// emitido guarda o próprio texto e preço.
+  rentalItemId String?
+  rentalItem   RentalItem? @relation(fields: [rentalItemId], references: [id], onDelete: SetNull)
+  /// Nome e "incluso" impressos no documento, no idioma do orçamento.
+  title        String
+  includes     String?
+  quantity     Int
+  /// Valor mensal da tabela no momento da emissão (referência).
+  listPrice    Decimal     @db.Decimal(12, 2)
+  /// Valor mensal cobrado por unidade.
+  unitPrice    Decimal     @db.Decimal(12, 2)
+  lineTotal    Decimal     @db.Decimal(12, 2)
+  order        Int         @default(0)
+
+  @@map("rental_quote_items")
+}
+
 model User {
   id              String        @id @default(uuid())
   name            String
@@ -111,6 +193,7 @@ model User {
   productUpdates        Product[]             @relation("ProductUpdatedBy")
   clients               Client[]              @relation("ClientCreatedBy")
   quotes                Quote[]               @relation("QuoteCreatedBy")
+  rentalQuotes          RentalQuote[]         @relation("RentalQuoteCreatedBy")
   orders                Order[]               @relation("OrderCreatedBy")
   personalTasks         PersonalTask[]        @relation("PersonalTaskOwner")
   personalBoardColumns  PersonalBoardColumn[] @relation("PersonalBoardColumnOwner")
@@ -236,6 +319,7 @@ model Client {
   createdBy   User?   @relation("ClientCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
 
   quotes         Quote[]
+  rentalQuotes   RentalQuote[]
   libraryEntries LibraryEntry[]
 
   @@index([name])

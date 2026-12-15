@@ -6,8 +6,9 @@ import { api } from '../lib/api'
 import { useAuth } from '../context/AuthContext'
 import { localize, localizeSector, oldPriceLabel } from '../lib/catalogTranslation'
 import { useClickOutside } from '../lib/useClickOutside'
-import { Alert, Button, EmptyState, Page, SearchField, Skeleton, Toolbar, buttonClasses } from '../components/ui'
+import { Alert, Button, EmptyState, ModeSwitch, Page, SearchField, Skeleton, Toolbar, buttonClasses } from '../components/ui'
 import { IconSliders } from '../components/icons'
+import { RentalTable } from './RentalTable'
 
 async function fetchProducts(search: string) {
   const { data } = await api.get<{ products: ProductDTO[] }>('/products', {
@@ -115,6 +116,8 @@ export function PriceTable() {
   const lang = user?.catalogLanguage ?? 'EN'
   const [search, setSearch] = useState('')
   const [columns, setColumns] = useState<PriceColumns>(loadStoredColumns)
+  const [mode, setMode] = useState<'sales' | 'rental'>('sales')
+  const rental = mode === 'rental'
   const [exporting, setExporting] = useState(false)
   const [columnsOpen, setColumnsOpen] = useState(false)
   const columnsRef = useRef<HTMLDivElement>(null)
@@ -194,6 +197,8 @@ export function PriceTable() {
       description="Consulta de preços por setor. Para alterar um preço, edite o produto correspondente."
     >
       <Toolbar className="mb-6">
+        <ModeSwitch rental={rental} onChange={(r) => setMode(r ? 'rental' : 'sales')} />
+        {!rental && (<>
         <div ref={columnsRef} className="relative">
           <button
             type="button"
@@ -235,23 +240,26 @@ export function PriceTable() {
         <Button variant="primary" size="md" onClick={exportPdf} disabled={exporting}>
           {exporting ? 'Gerando PDF…' : 'Exportar PDF'}
         </Button>
+        </>)}
       </Toolbar>
 
-      {priceColumnCount === 0 && (
+      {rental && <RentalTable />}
+
+      {!rental && priceColumnCount === 0 && (
         <div className="mb-5">
           <Alert tone="warning">Selecione ao menos uma coluna de preço para visualizar os valores.</Alert>
         </div>
       )}
 
-      {isLoading && <SkeletonGroup />}
+      {!rental && isLoading && <SkeletonGroup />}
 
-      {isError && (
+      {!rental && isError && (
         <Alert tone="error">
           Não foi possível carregar a tabela de preços. Verifique sua conexão e tente novamente.
         </Alert>
       )}
 
-      {!isLoading && !isError && (
+      {!rental && !isLoading && !isError && (
         <div className="space-y-9">
           {grouped.map(([sector, groups], groupIndex) => {
             const total = groups.COMPLETE_MODEL.length + groups.COMPONENT.length
