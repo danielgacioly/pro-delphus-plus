@@ -62,7 +62,7 @@ export async function resolveRentalQuote(data: CreateRentalQuoteInput, requester
 
   const ids = [...new Set(data.items.map((i) => i.productId))]
   const [products, requester, existing] = await Promise.all([
-    prisma.product.findMany({ where: { id: { in: ids }, active: true } }),
+    prisma.product.findMany({ where: { id: { in: ids }, active: true }, include: { media: true } }),
     prisma.user.findUniqueOrThrow({ where: { id: requesterId } }),
     quoteId ? prisma.rentalQuote.findUnique({ where: { id: quoteId }, include: { items: true } }) : null,
   ])
@@ -74,7 +74,7 @@ export async function resolveRentalQuote(data: CreateRentalQuoteInput, requester
   const months = rentalMonths(data.periodUnit, data.periods)
   const pt = data.language === 'PT'
 
-  const lines = data.items.map((input, order) => {
+  const lines = await Promise.all(data.items.map(async (input, order) => {
     const product = byId.get(input.productId)
     if (!product) throw new HttpError(400, 'Produto não encontrado ou inativo')
     if (!centsOk(input.unitPrice)) throw new HttpError(400, 'Use no máximo duas casas decimais nos valores')
@@ -82,6 +82,10 @@ export async function resolveRentalQuote(data: CreateRentalQuoteInput, requester
     const kept = keptSale.get(product.id)
     const salePrice = kept !== undefined ? (kept === null ? null : Number(kept)) : catalogSale
     const localized = (en: string | null, ptText: string | null) => (pt ? (ptText ?? en) : (en ?? ptText))
+    const primaryImage =
+      product.media.find((m) => m.type === 'IMAGE' && m.isPrimary) ??
+      product.media.filter((m) => m.type === 'IMAGE').toSorted((a, b) => a.order - b.order)[0]
+    const photoDataUri = await photoToDataUri(primaryImage?.url)
     return {
       productId: product.id,
       sku: product.sku,
@@ -95,8 +99,9 @@ export async function resolveRentalQuote(data: CreateRentalQuoteInput, requester
       unitPrice: input.unitPrice,
       lineTotal: rentalLineTotal(input.quantity, input.unitPrice, months),
       order,
+      photoDataUri,
     }
-  })
+  }))
 
   const total = rentalTotal(lines.map((l) => l.lineTotal))
   if (exceedsAmountLimit(total, total) || lines.some((l) => exceedsAmountLimit(l.lineTotal, l.lineTotal))) {
@@ -140,6 +145,7 @@ async function generateFile(quoteNumber: string, data: CreateRentalQuoteInput, r
       salePrice: l.salePrice,
       unitPrice: l.unitPrice,
       lineTotal: l.lineTotal,
+      photoDataUri: l.photoDataUri,
     })),
     total: r.total,
     signature: r.signature,
