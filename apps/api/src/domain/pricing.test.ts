@@ -136,6 +136,16 @@ describe('quoteLineAmounts editando um orçamento', () => {
     assert.deepEqual(edit({ promoOldPrice: 180 }), { listPrice: 180, unitPrice: 100, lineTotal: 300 })
   })
 
+  it('promoção já ligada acompanha o preço antigo novo e mantém o cobrado', () => {
+    const keptPromo = { unitPrice: 100, listPrice: 180, oldPricePromo: true }
+    assert.deepEqual(edit({ kept: keptPromo, promoOldPrice: 200 }), { listPrice: 200, unitPrice: 100, lineTotal: 300 })
+    assert.deepEqual(edit({ kept: keptPromo, promoOldPrice: 200, typedUnitPrice: 90 }), {
+      listPrice: 200,
+      unitPrice: 90,
+      lineTotal: 270,
+    })
+  })
+
   it('desligar a promoção tira o riscado antigo', () => {
     assert.deepEqual(edit({ kept: { unitPrice: 100, listPrice: 180, oldPricePromo: true } }), {
       listPrice: 100,

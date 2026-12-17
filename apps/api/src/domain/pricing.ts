@@ -54,7 +54,8 @@ export function quoteLineAmounts(input: {
   /**
    * Editando um orçamento: o que foi gravado vale mais que o catálogo de hoje,
    * senão salvar de novo trocava o preço sem ninguém pedir. Para atualizar, a
-   * pessoa digita o preço atual.
+   * pessoa digita o preço atual. O riscado da promoção é a exceção: segue o
+   * preço antigo do cadastro.
    */
   kept?: KeptLine
 }): { listPrice: number | null; unitPrice: number; lineTotal: number } {
@@ -63,13 +64,15 @@ export function quoteLineAmounts(input: {
   const { kept, typedUnitPrice } = input
   const unitPrice = typedUnitPrice ?? kept?.unitPrice ?? (catalogPrice as number)
   let listPrice = input.promoOldPrice ?? catalogPrice
-  if (kept) {
-    const promo = input.promoOldPrice !== null && input.promoOldPrice !== undefined
-    if (promo === kept.oldPricePromo) {
+  const promo = input.promoOldPrice !== null && input.promoOldPrice !== undefined
+  // Com a promoção ligada, o riscado é sempre o preço antigo do cadastro hoje:
+  // é o que a tela mostra, e não há campo para corrigi-lo à mão.
+  if (kept && !promo) {
+    if (!kept.oldPricePromo) {
       // Digitar o preço de hoje é pedir a tabela de hoje como referência.
-      const adoptsCatalog = !promo && typedUnitPrice !== undefined && typedUnitPrice === catalogPrice
+      const adoptsCatalog = typedUnitPrice !== undefined && typedUnitPrice === catalogPrice
       listPrice = adoptsCatalog ? catalogPrice : kept.listPrice
-    } else if (!promo && typedUnitPrice === undefined) {
+    } else if (typedUnitPrice === undefined) {
       listPrice = unitPrice
     }
   }
