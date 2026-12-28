@@ -1,11 +1,13 @@
 import { Router } from 'express'
 import { z } from 'zod'
+import { personalTableName } from '@prodelphusplus/shared'
 import { prisma } from '../lib/prisma.js'
 import { requireAuth } from '../middleware/auth.js'
 import { asyncHandler, HttpError } from '../middleware/errorHandler.js'
 import { toProductDTO } from '../lib/dto.js'
 import { upload, publicUrlFor, deleteStoredFile } from '../storage/local.js'
 import { generatePriceListPdf } from '../lib/priceListPdf.js'
+import { personalPricesOf } from './personalPrices.routes.js'
 
 export const productsRouter = Router()
 
@@ -64,6 +66,7 @@ const priceListPdfQuerySchema = z.object({
   usd: z.enum(['0', '1']).optional(),
   eur: z.enum(['0', '1']).optional(),
   usdDistributor: z.enum(['0', '1']).optional(),
+  usdPersonal: z.enum(['0', '1']).optional(),
 })
 
 productsRouter.get(
@@ -78,6 +81,14 @@ productsRouter.get(
     })
     const products = search ? allProducts.filter((p) => matchesSearch(p, search)) : allProducts
 
+    const personal =
+      query.usdPersonal === '1'
+        ? {
+            prices: await personalPricesOf(req.user!.id),
+            owner: await prisma.user.findUniqueOrThrow({ where: { id: req.user!.id }, select: { name: true } }),
+          }
+        : null
+
     const pdf = await generatePriceListPdf({
       products: products.map((p) => ({
         sku: p.sku,
@@ -90,6 +101,7 @@ productsRouter.get(
         priceUSD: p.priceUSD?.toString() ?? null,
         priceEUR: p.priceEUR?.toString() ?? null,
         priceUSDDistributor: p.priceUSDDistributor?.toString() ?? null,
+        priceUSDPersonal: personal?.prices.get(p.id) ?? null,
       })),
       columns: {
         description: query.description !== '0',
@@ -99,6 +111,7 @@ productsRouter.get(
         eur: query.eur !== '0',
         usdDistributor: query.usdDistributor === '1',
       },
+      personalTable: personal && personalTableName(personal.owner.name),
       search: search ?? null,
       generatedAt: new Date(),
     })

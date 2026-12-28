@@ -14,6 +14,7 @@ export interface PriceListPdfProduct {
   priceUSD: string | null
   priceEUR: string | null
   priceUSDDistributor: string | null
+  priceUSDPersonal: string | null
 }
 
 export interface PriceListPdfColumns {
@@ -28,6 +29,8 @@ export interface PriceListPdfColumns {
 export interface PriceListPdfData {
   products: PriceListPdfProduct[]
   columns: PriceListPdfColumns
+  /** Nome da tabela pessoal de quem exporta; null deixa a coluna de fora. */
+  personalTable: string | null
   search: string | null
   generatedAt: Date
 }
@@ -83,6 +86,7 @@ function renderHtml(data: PriceListPdfData) {
                       ? `<td class="num">${formatPrice(product.priceUSDDistributor, 'USD')}</td>`
                       : ''
                   }
+                  ${data.personalTable ? `<td class="num">${formatPrice(product.priceUSDPersonal, 'USD')}</td>` : ''}
                 </tr>`,
             )
             .join('')
@@ -101,6 +105,7 @@ function renderHtml(data: PriceListPdfData) {
                     ${data.columns.usd ? '<th class="num">Final USD</th>' : ''}
                     ${data.columns.eur ? '<th class="num">Final EUR</th>' : ''}
                     ${data.columns.usdDistributor ? '<th class="num">Distribuidor USD</th>' : ''}
+                    ${data.personalTable ? `<th class="num">${escapeHtml(data.personalTable)}</th>` : ''}
                   </tr>
                 </thead>
                 <tbody>${rows}</tbody>

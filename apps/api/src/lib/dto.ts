@@ -14,7 +14,7 @@ import type {
   RentalQuoteItem,
   User,
 } from '../../generated/prisma/client.js'
-import { rentalMonths, type BoxAssignments, type RentalQuoteDTO } from '@prodelphusplus/shared'
+import { rentalMonths, visiblePriceTier, type BoxAssignments, type RentalQuoteDTO } from '@prodelphusplus/shared'
 import { prisma } from './prisma.js'
 
 export function toUserDTO(user: User) {
@@ -121,6 +121,7 @@ export function toQuoteDTO(
     createdBy: Pick<User, 'id' | 'name'>
     client: Pick<Client, 'country'> | null
   },
+  viewerId: string | null,
 ) {
   return {
     id: quote.id,
@@ -128,7 +129,7 @@ export function toQuoteDTO(
     language: quote.language,
     currency: quote.currency,
     exportScope: quote.exportScope,
-    priceTier: quote.priceTier,
+    priceTier: visiblePriceTier(quote.priceTier, quote.createdById === viewerId),
     clientPrefix: quote.clientPrefix,
     clientName: quote.clientName,
     clientId: quote.clientId,
@@ -218,7 +219,7 @@ export function toOrderDTO(
     exportDocXlsxUrl: order.exportDocXlsxUrl,
     createdAt: order.createdAt.toISOString(),
     createdBy: { id: order.createdBy.id, name: order.createdBy.name },
-    quote: toQuoteDTO(order.quote),
+    quote: toQuoteDTO(order.quote, null),
     // O orçamento vinculado foi editado depois da última vez que os
     // documentos (Invoice, Packing List, Doc. de Exportação) deste pedido
     // foram gerados — os PDFs/xlsx já emitidos podem não refletir mais os

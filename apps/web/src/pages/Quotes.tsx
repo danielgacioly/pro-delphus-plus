@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { clientPrefixLabel, formatAmount, type QuoteDTO, type QuoteLanguage } from '@prodelphusplus/shared'
+import { clientPrefixLabel, firstName, formatAmount, type QuoteDTO, type QuoteLanguage } from '@prodelphusplus/shared'
 import { api, getErrorMessage } from '../lib/api'
 import { useAuth } from '../context/AuthContext'
 import { useToast } from '../context/ToastContext'
@@ -205,6 +205,9 @@ export function Quotes() {
                         <Badge>{languageLabel[q.language]}</Badge>
                         <span className="text-[12px] text-neutral-600">{q.currency}</span>
                         {q.priceTier === 'DISTRIBUTOR' && <Badge tone="ink">Distrib.</Badge>}
+                        {q.priceTier === 'PERSONAL_DISTRIBUTOR' && (
+                          <Badge tone="ink">Distrib. ({firstName(q.createdBy.name)})</Badge>
+                        )}
                       </span>
                     </Td>
                     <Td className="tabular whitespace-nowrap text-neutral-600">

@@ -134,7 +134,7 @@ clientsRouter.get(
     const aggregates = await loadAggregates()
     res.json({
       client: toClientDTO(client, aggregates.get(client.id)),
-      quotes: quotes.map(toQuoteDTO),
+      quotes: quotes.map((q) => toQuoteDTO(q, req.user!.id)),
       orders: orders.map((o) => ({
         id: o.id,
         orderNumber: o.invoiceNumber ?? o.orderNumber,

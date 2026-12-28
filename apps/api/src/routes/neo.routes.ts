@@ -1043,10 +1043,10 @@ async function executePendingAction(action: PendingAction, userId: string) {
   const result = await (async () => {
     switch (action.kind) {
       case 'orcamento_criar':
-        return { resource: 'quote' as const, quote: toQuoteDTO(await createQuoteRecord(action.payload as never, userId)) }
+        return { resource: 'quote' as const, quote: toQuoteDTO(await createQuoteRecord(action.payload as never, userId), userId) }
       case 'orcamento_editar': {
         const { orcamentoId, data } = action.payload as { orcamentoId: string; data: unknown }
-        return { resource: 'quote' as const, quote: toQuoteDTO(await updateQuoteRecord(orcamentoId, data as never, userId)) }
+        return { resource: 'quote' as const, quote: toQuoteDTO(await updateQuoteRecord(orcamentoId, data as never, userId), userId) }
       }
       case 'pedido_criar':
         return { resource: 'order' as const, order: await toOrderDTOFresh(await createOrderRecord(action.payload as never, userId)) }
