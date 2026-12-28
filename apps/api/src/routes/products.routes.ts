@@ -1,6 +1,6 @@
 import { Router } from 'express'
 import { z } from 'zod'
-import { personalTableName } from '@prodelphusplus/shared'
+import { isSaleListed, personalTableName } from '@prodelphusplus/shared'
 import { prisma } from '../lib/prisma.js'
 import { requireAuth } from '../middleware/auth.js'
 import { asyncHandler, HttpError } from '../middleware/errorHandler.js'
@@ -79,7 +79,7 @@ productsRouter.get(
       where: { active: true },
       orderBy: [{ kind: 'asc' }, { name: 'asc' }],
     })
-    const products = search ? allProducts.filter((p) => matchesSearch(p, search)) : allProducts
+    const products = allProducts.filter((p) => isSaleListed(p) && (!search || matchesSearch(p, search)))
 
     const personal =
       query.usdPersonal === '1'

@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
-import { formatAmount, personalTableName, type ProductDTO, type ProductKind, type SectorDTO } from '@prodelphusplus/shared'
+import { formatAmount, isSaleListed, personalTableName, type ProductDTO, type ProductKind, type SectorDTO } from '@prodelphusplus/shared'
 import { api } from '../lib/api'
 import { useAuth } from '../context/AuthContext'
 import { localize, localizeSector, oldPriceLabel } from '../lib/catalogTranslation'
@@ -160,6 +160,7 @@ export function PriceTable() {
     // Um produto com mais de um setor aparece uma vez em cada setor.
     const bySector = new Map<string, { COMPLETE_MODEL: ProductDTO[]; COMPONENT: ProductDTO[] }>()
     for (const product of products ?? []) {
+      if (!rental && !isSaleListed(product)) continue
       for (const sector of product.sectors) {
         const group = bySector.get(sector) ?? { COMPLETE_MODEL: [], COMPONENT: [] }
         group[product.kind].push(product)
@@ -167,7 +168,7 @@ export function PriceTable() {
       }
     }
     return Array.from(bySector.entries()).sort((a, b) => a[0].localeCompare(b[0]))
-  }, [products])
+  }, [products, rental])
 
   function toggleColumn(key: keyof PriceColumns) {
     setColumns((prev) => {
