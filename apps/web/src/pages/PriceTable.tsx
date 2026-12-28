@@ -31,6 +31,8 @@ const kindLabel: Record<ProductKind, string> = {
   COMPONENT: 'Componentes e peças',
 }
 
+type ExportFormat = 'pdf' | 'xlsx'
+
 interface PriceColumns {
   description: boolean
   components: boolean
@@ -125,7 +127,7 @@ export function PriceTable() {
     ? [...baseColumnOptions, { key: 'usdPersonal' as const, label: personalTable }]
     : baseColumnOptions
   const columns = { ...userColumns, usdPersonal: userColumns.usdPersonal && hasPersonalTable }
-  const [exporting, setExporting] = useState(false)
+  const [exporting, setExporting] = useState<ExportFormat | null>(null)
   const [columnsOpen, setColumnsOpen] = useState(false)
   const columnsRef = useRef<HTMLDivElement>(null)
   useClickOutside(columnsRef, () => setColumnsOpen(false))
@@ -175,12 +177,12 @@ export function PriceTable() {
     Number(columns.usdPersonal)
   const activeColumnCount = columnOptions.filter((c) => columns[c.key]).length
 
-  // O PDF exportado vai para cliente: nunca leva os preços antigos, mesmo com
-  // a coluna ligada na tela (o endpoint nem conhece essa opção).
-  async function exportPdf() {
-    setExporting(true)
+  // O arquivo exportado vai para cliente: nunca leva os preços antigos, mesmo com
+  // a coluna ligada na tela (os endpoints nem conhecem essa opção).
+  async function exportFile(format: ExportFormat) {
+    setExporting(format)
     try {
-      const { data } = await api.get('/products/price-list-pdf', {
+      const { data } = await api.get<Blob>(`/products/price-list-${format}`, {
         params: {
           search: search || undefined,
           description: columns.description ? '1' : '0',
@@ -193,14 +195,14 @@ export function PriceTable() {
         },
         responseType: 'blob',
       })
-      const url = URL.createObjectURL(new Blob([data], { type: 'application/pdf' }))
+      const url = URL.createObjectURL(data)
       const link = document.createElement('a')
       link.href = url
-      link.download = 'tabela-de-precos.pdf'
+      link.download = `tabela-de-precos.${format}`
       link.click()
       URL.revokeObjectURL(url)
     } finally {
-      setExporting(false)
+      setExporting(null)
     }
   }
 
@@ -248,8 +250,11 @@ export function PriceTable() {
           placeholder="Buscar por SKU, nome ou setor"
           className="ml-auto w-full sm:w-80"
         />
-        <Button variant="primary" size="md" onClick={exportPdf} disabled={exporting}>
-          {exporting ? 'Gerando PDF…' : 'Exportar PDF'}
+        <Button size="md" onClick={() => exportFile('xlsx')} disabled={exporting !== null}>
+          {exporting === 'xlsx' ? 'Gerando Excel…' : 'Exportar Excel'}
+        </Button>
+        <Button variant="primary" size="md" onClick={() => exportFile('pdf')} disabled={exporting !== null}>
+          {exporting === 'pdf' ? 'Gerando PDF…' : 'Exportar PDF'}
         </Button>
       </Toolbar>
 

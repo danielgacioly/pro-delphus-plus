@@ -2,110 +2,44 @@ import { formatAmount } from '@prodelphusplus/shared'
 import { COMPANY } from './pdf.js'
 import { escapeHtml } from './html.js'
 import { renderPdf } from './browser.js'
-
-export interface PriceListPdfProduct {
-  sku: string
-  name: string
-  description: string | null
-  components: string | null
-  sectors: string[]
-  kind: 'COMPLETE_MODEL' | 'COMPONENT'
-  priceBRL: string | null
-  priceUSD: string | null
-  priceEUR: string | null
-  priceUSDDistributor: string | null
-  priceUSDPersonal: string | null
-}
-
-export interface PriceListPdfColumns {
-  description: boolean
-  components: boolean
-  brl: boolean
-  usd: boolean
-  eur: boolean
-  usdDistributor: boolean
-}
-
-export interface PriceListPdfData {
-  products: PriceListPdfProduct[]
-  columns: PriceListPdfColumns
-  /** Nome da tabela pessoal de quem exporta; null deixa a coluna de fora. */
-  personalTable: string | null
-  search: string | null
-  generatedAt: Date
-}
-
-const kindLabel: Record<PriceListPdfProduct['kind'], string> = {
-  COMPLETE_MODEL: 'Modelo completo',
-  COMPONENT: 'Componentes / Peças',
-}
+import { PRICE_LIST_TITLE, priceColumns, priceListMeta, priceListSections, type PriceListData } from './priceList.js'
 
 function formatPrice(value: string | null, currency: string) {
   return value === null ? '—' : `${currency} ${formatAmount(value)}`
 }
 
-// A product listed in more than one sector shows up once per sector it belongs to.
-function groupBySector(products: PriceListPdfProduct[]) {
-  const bySector = new Map<string, { COMPLETE_MODEL: PriceListPdfProduct[]; COMPONENT: PriceListPdfProduct[] }>()
-  for (const product of products) {
-    for (const sector of product.sectors) {
-      const group = bySector.get(sector) ?? { COMPLETE_MODEL: [], COMPONENT: [] }
-      group[product.kind].push(product)
-      bySector.set(sector, group)
-    }
-  }
-  return Array.from(bySector.entries()).toSorted((a, b) => a[0].localeCompare(b[0]))
-}
+function renderHtml(data: PriceListData) {
+  const prices = priceColumns(data)
 
-function renderHtml(data: PriceListPdfData) {
-  const grouped = groupBySector(data.products)
-
-  const sectionsHtml = grouped
-    .map(([sector, groups]) => {
-      const kindsHtml = (['COMPLETE_MODEL', 'COMPONENT'] as const)
-        .map((kind) => {
-          const items = groups[kind]
-          if (items.length === 0) return ''
-          const rows = items
+  const sectionsHtml = priceListSections(data.products)
+    .map(({ sector, groups }) => {
+      const kindsHtml = groups
+        .map(({ kind, label, products }) => {
+          const showComponents = data.columns.components && kind === 'COMPLETE_MODEL'
+          const rows = products
             .map(
               (product) => `
                 <tr>
                   <td class="sku">${escapeHtml(product.sku)}</td>
                   <td>${escapeHtml(product.name)}</td>
                   ${data.columns.description ? `<td class="desc">${escapeHtml(product.description ?? '—')}</td>` : ''}
-                  ${
-                    data.columns.components && kind === 'COMPLETE_MODEL'
-                      ? `<td class="desc">${escapeHtml(product.components ?? '—')}</td>`
-                      : ''
-                  }
-                  ${data.columns.brl ? `<td class="num">${formatPrice(product.priceBRL, 'BRL')}</td>` : ''}
-                  ${data.columns.usd ? `<td class="num">${formatPrice(product.priceUSD, 'USD')}</td>` : ''}
-                  ${data.columns.eur ? `<td class="num">${formatPrice(product.priceEUR, 'EUR')}</td>` : ''}
-                  ${
-                    data.columns.usdDistributor
-                      ? `<td class="num">${formatPrice(product.priceUSDDistributor, 'USD')}</td>`
-                      : ''
-                  }
-                  ${data.personalTable ? `<td class="num">${formatPrice(product.priceUSDPersonal, 'USD')}</td>` : ''}
+                  ${showComponents ? `<td class="desc">${escapeHtml(product.components ?? '—')}</td>` : ''}
+                  ${prices.map((c) => `<td class="num">${formatPrice(c.priceOf(product), c.currency)}</td>`).join('')}
                 </tr>`,
             )
             .join('')
 
           return `
             <div class="kind-block">
-              <h3>${kindLabel[kind]}</h3>
+              <h3>${label}</h3>
               <table>
                 <thead>
                   <tr>
                     <th>SKU</th>
                     <th>Nome</th>
                     ${data.columns.description ? '<th>Descrição</th>' : ''}
-                    ${data.columns.components && kind === 'COMPLETE_MODEL' ? '<th>Componentes</th>' : ''}
-                    ${data.columns.brl ? '<th class="num">Final BRL</th>' : ''}
-                    ${data.columns.usd ? '<th class="num">Final USD</th>' : ''}
-                    ${data.columns.eur ? '<th class="num">Final EUR</th>' : ''}
-                    ${data.columns.usdDistributor ? '<th class="num">Distribuidor USD</th>' : ''}
-                    ${data.personalTable ? `<th class="num">${escapeHtml(data.personalTable)}</th>` : ''}
+                    ${showComponents ? '<th>Componentes</th>' : ''}
+                    ${prices.map((c) => `<th class="num">${escapeHtml(c.header)}</th>`).join('')}
                   </tr>
                 </thead>
                 <tbody>${rows}</tbody>
@@ -155,9 +89,8 @@ function renderHtml(data: PriceListPdfData) {
       <div class="company-meta">${escapeHtml(COMPANY.website)}</div>
     </div>
     <div class="title-block">
-      <div class="title">Tabela de Preços</div>
-      <div class="meta">Gerado em ${data.generatedAt.toLocaleString('pt-BR')}</div>
-      ${data.search ? `<div class="meta">Filtro: "${escapeHtml(data.search)}"</div>` : ''}
+      <div class="title">${PRICE_LIST_TITLE}</div>
+      ${priceListMeta(data).map((line) => `<div class="meta">${escapeHtml(line)}</div>`).join('')}
     </div>
   </header>
   ${sectionsHtml}
@@ -165,6 +98,6 @@ function renderHtml(data: PriceListPdfData) {
 </html>`
 }
 
-export async function generatePriceListPdf(data: PriceListPdfData): Promise<Buffer> {
+export async function generatePriceListPdf(data: PriceListData): Promise<Buffer> {
   return renderPdf(renderHtml(data), { format: 'A4', printBackground: true, margin: { top: '20px', bottom: '20px' } })
 }

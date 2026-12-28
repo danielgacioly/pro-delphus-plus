@@ -1,4 +1,4 @@
-import { Router } from 'express'
+import { Router, type Request } from 'express'
 import { z } from 'zod'
 import { isSaleListed, personalTableName } from '@prodelphusplus/shared'
 import { prisma } from '../lib/prisma.js'
@@ -6,7 +6,9 @@ import { requireAuth } from '../middleware/auth.js'
 import { asyncHandler, HttpError } from '../middleware/errorHandler.js'
 import { toProductDTO } from '../lib/dto.js'
 import { upload, publicUrlFor, deleteStoredFile } from '../storage/local.js'
+import type { PriceListData } from '../lib/priceList.js'
 import { generatePriceListPdf } from '../lib/priceListPdf.js'
+import { generatePriceListXlsx } from '../lib/priceListXlsx.js'
 import { personalPricesOf } from './personalPrices.routes.js'
 
 export const productsRouter = Router()
@@ -58,7 +60,7 @@ productsRouter.get(
   }),
 )
 
-const priceListPdfQuerySchema = z.object({
+const priceListQuerySchema = z.object({
   search: z.string().optional(),
   description: z.enum(['0', '1']).optional(),
   components: z.enum(['0', '1']).optional(),
@@ -69,56 +71,69 @@ const priceListPdfQuerySchema = z.object({
   usdPersonal: z.enum(['0', '1']).optional(),
 })
 
+async function loadPriceList(req: Request): Promise<PriceListData> {
+  const query = priceListQuerySchema.parse(req.query)
+  const search = query.search?.trim() || undefined
+
+  const allProducts = await prisma.product.findMany({
+    where: { active: true },
+    orderBy: [{ kind: 'asc' }, { name: 'asc' }],
+  })
+  const products = allProducts.filter((p) => isSaleListed(p) && (!search || matchesSearch(p, search)))
+
+  const personal =
+    query.usdPersonal === '1'
+      ? {
+          prices: await personalPricesOf(req.user!.id),
+          owner: await prisma.user.findUniqueOrThrow({ where: { id: req.user!.id }, select: { name: true } }),
+        }
+      : null
+
+  return {
+    products: products.map((p) => ({
+      sku: p.sku,
+      name: p.name,
+      description: p.description,
+      components: p.components,
+      sectors: p.sectors,
+      kind: p.kind,
+      priceBRL: p.priceBRL?.toString() ?? null,
+      priceUSD: p.priceUSD?.toString() ?? null,
+      priceEUR: p.priceEUR?.toString() ?? null,
+      priceUSDDistributor: p.priceUSDDistributor?.toString() ?? null,
+      priceUSDPersonal: personal?.prices.get(p.id) ?? null,
+    })),
+    columns: {
+      description: query.description !== '0',
+      components: query.components !== '0',
+      brl: query.brl !== '0',
+      usd: query.usd !== '0',
+      eur: query.eur !== '0',
+      usdDistributor: query.usdDistributor === '1',
+    },
+    personalTable: personal && personalTableName(personal.owner.name),
+    search: search ?? null,
+    generatedAt: new Date(),
+  }
+}
+
 productsRouter.get(
   '/price-list-pdf',
   asyncHandler(async (req, res) => {
-    const query = priceListPdfQuerySchema.parse(req.query)
-    const search = query.search?.trim() || undefined
-
-    const allProducts = await prisma.product.findMany({
-      where: { active: true },
-      orderBy: [{ kind: 'asc' }, { name: 'asc' }],
-    })
-    const products = allProducts.filter((p) => isSaleListed(p) && (!search || matchesSearch(p, search)))
-
-    const personal =
-      query.usdPersonal === '1'
-        ? {
-            prices: await personalPricesOf(req.user!.id),
-            owner: await prisma.user.findUniqueOrThrow({ where: { id: req.user!.id }, select: { name: true } }),
-          }
-        : null
-
-    const pdf = await generatePriceListPdf({
-      products: products.map((p) => ({
-        sku: p.sku,
-        name: p.name,
-        description: p.description,
-        components: p.components,
-        sectors: p.sectors,
-        kind: p.kind,
-        priceBRL: p.priceBRL?.toString() ?? null,
-        priceUSD: p.priceUSD?.toString() ?? null,
-        priceEUR: p.priceEUR?.toString() ?? null,
-        priceUSDDistributor: p.priceUSDDistributor?.toString() ?? null,
-        priceUSDPersonal: personal?.prices.get(p.id) ?? null,
-      })),
-      columns: {
-        description: query.description !== '0',
-        components: query.components !== '0',
-        brl: query.brl !== '0',
-        usd: query.usd !== '0',
-        eur: query.eur !== '0',
-        usdDistributor: query.usdDistributor === '1',
-      },
-      personalTable: personal && personalTableName(personal.owner.name),
-      search: search ?? null,
-      generatedAt: new Date(),
-    })
-
+    const pdf = await generatePriceListPdf(await loadPriceList(req))
     res.setHeader('Content-Type', 'application/pdf')
     res.setHeader('Content-Disposition', 'attachment; filename="tabela-de-precos.pdf"')
     res.send(pdf)
+  }),
+)
+
+productsRouter.get(
+  '/price-list-xlsx',
+  asyncHandler(async (req, res) => {
+    const xlsx = await generatePriceListXlsx(await loadPriceList(req))
+    res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+    res.setHeader('Content-Disposition', 'attachment; filename="tabela-de-precos.xlsx"')
+    res.send(xlsx)
   }),
 )
 

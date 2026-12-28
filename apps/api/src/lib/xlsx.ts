@@ -38,11 +38,11 @@ export interface QuoteXlsxData {
   currency: string
 }
 
-const RED = 'FFEF1818'
-const INK = 'FF1A1A1A'
-const HEADER_FILL = 'FFF1EFE9'
+export const RED = 'FFEF1818'
+export const INK = 'FF1A1A1A'
+export const HEADER_FILL = 'FFF1EFE9'
 const BORDER_COLOR = 'FFE5E3DA'
-const thinBorder = {
+export const thinBorder = {
   top: { style: 'thin' as const, color: { argb: BORDER_COLOR } },
   bottom: { style: 'thin' as const, color: { argb: BORDER_COLOR } },
   left: { style: 'thin' as const, color: { argb: BORDER_COLOR } },
@@ -56,7 +56,7 @@ function dataUriToImage(dataUri: string): { base64: string; extension: 'png' | '
 }
 
 /** Índice de coluna (1) para a letra que o Excel usa nas fórmulas ("A"). */
-function colLetter(index: number): string {
+export function colLetter(index: number): string {
   return String.fromCharCode(64 + index)
 }
 
