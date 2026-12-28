@@ -14,6 +14,8 @@ export interface CatalogPrices {
   priceUSD: unknown
   priceUSDDistributor: unknown
   priceEUR: unknown
+  /** Preço da tabela pessoal de quem está orçando. Não é coluna do produto. */
+  priceUSDPersonal?: unknown
 }
 
 /** Os preços da tabela anterior, um por moeda. Qualquer um pode estar vazio. */
@@ -111,11 +113,26 @@ export function resolvePriceTier(currency: Currency, requested: PriceTier): Pric
 export function catalogPriceFor(product: CatalogPrices, currency: Currency, tier: PriceTier): unknown {
   if (currency === 'BRL') return product.priceBRL
   if (currency === 'EUR') return product.priceEUR
+  if (tier === 'PERSONAL_DISTRIBUTOR') return product.priceUSDPersonal
   return tier === 'DISTRIBUTOR' ? product.priceUSDDistributor : product.priceUSD
+}
+
+/** A tabela pessoal só existe para o dono: para os outros, o orçamento é de distribuidor. */
+export function visiblePriceTier(tier: PriceTier, isOwner: boolean): PriceTier {
+  return tier === 'PERSONAL_DISTRIBUTOR' && !isOwner ? 'DISTRIBUTOR' : tier
+}
+
+export function firstName(name: string): string {
+  return name.trim().split(/\s+/)[0]
+}
+
+export function personalTableName(ownerName: string): string {
+  return `Distribuidor USD (${firstName(ownerName)})`
 }
 
 /** Como a moeda e a tabela aparecem juntas numa mensagem de erro. */
 export function priceTierLabel(currency: Currency, tier: PriceTier): string {
+  if (tier === 'PERSONAL_DISTRIBUTOR') return `${currency} (sua tabela de distribuidor)`
   return tier === 'DISTRIBUTOR' ? `${currency} (distribuidor)` : currency
 }
 

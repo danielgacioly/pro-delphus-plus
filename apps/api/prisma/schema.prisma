@@ -55,6 +55,8 @@ enum ProductKind {
 enum PriceTier {
   FINAL
   DISTRIBUTOR
+  /// Tabela pessoal de quem criou o orçamento (ver PersonalPrice).
+  PERSONAL_DISTRIBUTOR
 }
 
 enum Currency {
@@ -177,6 +179,7 @@ model User {
   libraryEntriesUpdated LibraryEntry[]        @relation("LibraryEntryUpdatedBy")
   priceAdjustments      PriceAdjustment[]     @relation("PriceAdjustmentCreatedBy")
   priceAdjustmentsUndone PriceAdjustment[]    @relation("PriceAdjustmentUndoneBy")
+  personalPrices        PersonalPrice[]
 
   @@map("users")
 }
@@ -218,8 +221,24 @@ model Product {
   rentalQuoteItems RentalQuoteItem[]
   libraryEntries LibraryEntry[]
   priceAdjustmentItems PriceAdjustmentItem[]
+  personalPrices PersonalPrice[]
 
   @@map("products")
+}
+
+/// Preço de distribuidor em dólar que só o dono enxerga. Fica fora de Product
+/// de propósito: o catálogo vai inteiro para qualquer usuário autenticado, e
+/// uma coluna lá sairia junto. Também não entra no reajuste (PRICE_TABLES).
+model PersonalPrice {
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  productId String
+  product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  priceUSD  Decimal  @db.Decimal(12, 2)
+  updatedAt DateTime @updatedAt
+
+  @@id([userId, productId])
+  @@map("personal_prices")
 }
 
 model ProductMedia {

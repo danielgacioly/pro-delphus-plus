@@ -19,6 +19,7 @@ import {
   priceTierLabel,
   resolvePriceTier,
   resolveQuoteLocale,
+  visiblePriceTier,
   type CatalogPrices,
 } from '@prodelphusplus/shared'
 import {
@@ -31,6 +32,7 @@ import {
 } from '../domain/pricing.js'
 import { env } from '../lib/env.js'
 import { deleteStoredFile, storageFilename, versionedUrlFor } from '../storage/local.js'
+import { personalPricesOf } from './personalPrices.routes.js'
 
 export const quotesRouter = Router()
 
@@ -97,13 +99,13 @@ export async function photoToDataUri(url: string | undefined): Promise<string | 
 
 quotesRouter.get(
   '/',
-  asyncHandler(async (_req, res) => {
+  asyncHandler(async (req, res) => {
     // Orçamento é visível para qualquer usuário autenticado, não só para quem o criou ou para admin.
     const quotes = await prisma.quote.findMany({
       include,
       orderBy: { createdAt: 'desc' },
     })
-    res.json({ quotes: quotes.map(toQuoteDTO) })
+    res.json({ quotes: quotes.map((q) => toQuoteDTO(q, req.user!.id)) })
   }),
 )
 
@@ -112,7 +114,7 @@ quotesRouter.get(
   asyncHandler(async (req, res) => {
     const quote = await prisma.quote.findUnique({ where: { id: req.params.id }, include })
     if (!quote) throw new HttpError(404, 'Orçamento não encontrado')
-    res.json({ quote: toQuoteDTO(quote) })
+    res.json({ quote: toQuoteDTO(quote, req.user!.id) })
   }),
 )
 
@@ -122,7 +124,7 @@ export const createQuoteSchema = z.object({
   // Opcional por compatibilidade: cliente antigo que não manda o campo cai no
   // comportamento histórico, em que o idioma decidia a moeda.
   currency: z.enum(['BRL', 'USD', 'EUR']).optional(),
-  priceTier: z.enum(['FINAL', 'DISTRIBUTOR']).default('FINAL'),
+  priceTier: z.enum(['FINAL', 'DISTRIBUTOR', 'PERSONAL_DISTRIBUTOR']).default('FINAL'),
   clientPrefix: z.enum(['NONE', 'MR', 'MS']).default('NONE'),
   clientName: z.string().min(1),
   // Vínculo com o cadastro de clientes. Opcional: clientName continua sendo o
@@ -167,7 +169,6 @@ export type CreateQuoteInput = z.infer<typeof createQuoteSchema>
 export async function resolveQuoteData(data: CreateQuoteInput, requesterId: string, quoteId?: string) {
   const { language, currency } = resolveQuoteLocale(data)
   const priceTier = resolvePriceTier(currency, data.priceTier)
-  const priceOf = (product: CatalogPrices) => catalogPriceFor(product, currency, priceTier)
 
   // País do cliente vinculado decide Sr./Sra. vs Mr./Ms. no documento — ver
   // clientPrefixLabel em @prodelphusplus/shared. Sem cliente vinculado
@@ -186,21 +187,30 @@ export async function resolveQuoteData(data: CreateQuoteInput, requesterId: stri
   ])
 
   const productById = new Map(products.map((p) => [p.id, p]))
+  const personalPrices =
+    priceTier === 'PERSONAL_DISTRIBUTOR' ? await personalPricesOf(requesterId, productIds) : new Map<string, string>()
+  const priceOf = (product: CatalogPrices & { id: string }) =>
+    catalogPriceFor({ ...product, priceUSDPersonal: personalPrices.get(product.id) }, currency, priceTier)
 
   // Editando na mesma moeda e tabela, cada item que já estava no orçamento
   // conserva o preço gravado. Trocou a moeda ou a tabela: vale o catálogo.
   const existing = quoteId
     ? await prisma.quote.findUnique({ where: { id: quoteId }, include: { items: true } })
     : null
-  const pool =
-    existing && existing.currency === currency && existing.priceTier === priceTier
-      ? existing.items.map((i) => ({
-          productId: i.productId,
-          unitPrice: Number(i.unitPrice),
-          listPrice: i.listPrice === null ? null : Number(i.listPrice),
-          oldPricePromo: i.oldPricePromo,
-        }))
-      : []
+  // Quem não é o dono vê "distribuidor" num orçamento de tabela pessoal: para
+  // essa pessoa a tabela não mudou, e o orçamento continua sendo do dono.
+  const sameTable =
+    existing !== null &&
+    existing.currency === currency &&
+    visiblePriceTier(existing.priceTier, existing.createdById === requesterId) === priceTier
+  const pool = sameTable
+    ? existing.items.map((i) => ({
+        productId: i.productId,
+        unitPrice: Number(i.unitPrice),
+        listPrice: i.listPrice === null ? null : Number(i.listPrice),
+        oldPricePromo: i.oldPricePromo,
+      }))
+    : []
   const keptLines = data.items.map((item) => takeKeptLine(pool, item.productId, item.unitPrice))
 
   const missing = data.items.filter((item, index) => {
@@ -300,7 +310,8 @@ export async function resolveQuoteData(data: CreateQuoteInput, requesterId: stri
     signatureImageDataUri: await photoToDataUri(requester.signatureUrl ?? undefined),
   }
 
-  return { language, currency, priceTier, lineItems, subtotal, total, notes, signature, clientCountry }
+  const savedPriceTier = sameTable ? existing.priceTier : priceTier
+  return { language, currency, priceTier: savedPriceTier, lineItems, subtotal, total, notes, signature, clientCountry }
 }
 
 async function generateQuoteFiles(quoteNumber: string, data: CreateQuoteInput, resolved: Awaited<ReturnType<typeof resolveQuoteData>>) {
@@ -509,7 +520,7 @@ quotesRouter.post(
   asyncHandler(async (req, res) => {
     const data = createQuoteSchema.parse(req.body)
     const quote = await createQuoteRecord(data, req.user!.id)
-    res.status(201).json({ quote: toQuoteDTO(quote) })
+    res.status(201).json({ quote: toQuoteDTO(quote, req.user!.id) })
   }),
 )
 
@@ -530,7 +541,7 @@ quotesRouter.patch(
     }
 
     const quote = await updateQuoteRecord(req.params.id, data, req.user!.id)
-    res.json({ quote: toQuoteDTO(quote) })
+    res.json({ quote: toQuoteDTO(quote, req.user!.id) })
   }),
 )
 

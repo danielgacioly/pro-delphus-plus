@@ -14,7 +14,8 @@ export type QuoteLanguage = 'PT' | 'EN' | 'ES'
 /** Nacional = BRL, sempre em português, sem câmbio/packing list/documento de exportação. */
 export type ExportScope = 'NATIONAL' | 'INTERNATIONAL'
 
-export type PriceTier = 'FINAL' | 'DISTRIBUTOR'
+/** PERSONAL_DISTRIBUTOR = a tabela de um usuário só; ver PersonalPrice no schema. */
+export type PriceTier = 'FINAL' | 'DISTRIBUTOR' | 'PERSONAL_DISTRIBUTOR'
 
 export type Currency = 'BRL' | 'USD' | 'EUR'
 

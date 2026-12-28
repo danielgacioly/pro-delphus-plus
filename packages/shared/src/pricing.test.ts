@@ -9,9 +9,11 @@ import {
   hasSpecialPrice,
   oldPriceFor,
   oldPricePromoAllowed,
+  personalTableName,
   priceTierLabel,
   resolvePriceTier,
   resolveQuoteLocale,
+  visiblePriceTier,
 } from './pricing.js'
 
 const catalog = {
@@ -49,6 +51,7 @@ describe('resolvePriceTier', () => {
   it('cai para preço final em real e euro, que não têm coluna de distribuidor', () => {
     assert.equal(resolvePriceTier('BRL', 'DISTRIBUTOR'), 'FINAL')
     assert.equal(resolvePriceTier('EUR', 'DISTRIBUTOR'), 'FINAL')
+    assert.equal(resolvePriceTier('EUR', 'PERSONAL_DISTRIBUTOR'), 'FINAL')
   })
 })
 
@@ -62,12 +65,36 @@ describe('catalogPriceFor', () => {
   it('usa a coluna de distribuidor só quando a tabela é distribuidor', () => {
     assert.equal(catalogPriceFor(catalog, 'USD', 'DISTRIBUTOR'), 2100)
   })
+
+  it('usa o preço pessoal só na tabela pessoal, e nunca cai em outra coluna', () => {
+    assert.equal(catalogPriceFor({ ...catalog, priceUSDPersonal: 1500 }, 'USD', 'PERSONAL_DISTRIBUTOR'), 1500)
+    assert.equal(catalogPriceFor(catalog, 'USD', 'PERSONAL_DISTRIBUTOR'), undefined)
+    assert.equal(catalogPriceFor({ ...catalog, priceUSDPersonal: 1500 }, 'USD', 'DISTRIBUTOR'), 2100)
+  })
 })
 
 describe('priceTierLabel', () => {
   it('nomeia a tabela de distribuidor junto da moeda', () => {
     assert.equal(priceTierLabel('USD', 'DISTRIBUTOR'), 'USD (distribuidor)')
     assert.equal(priceTierLabel('EUR', 'FINAL'), 'EUR')
+  })
+})
+
+describe('visiblePriceTier', () => {
+  it('mostra a tabela pessoal só ao dono; para os outros é distribuidor', () => {
+    assert.equal(visiblePriceTier('PERSONAL_DISTRIBUTOR', true), 'PERSONAL_DISTRIBUTOR')
+    assert.equal(visiblePriceTier('PERSONAL_DISTRIBUTOR', false), 'DISTRIBUTOR')
+  })
+
+  it('não mexe nas tabelas que são de todos', () => {
+    assert.equal(visiblePriceTier('FINAL', false), 'FINAL')
+    assert.equal(visiblePriceTier('DISTRIBUTOR', false), 'DISTRIBUTOR')
+  })
+})
+
+describe('personalTableName', () => {
+  it('leva o primeiro nome do dono', () => {
+    assert.equal(personalTableName('  Maria Souza Lima '), 'Distribuidor USD (Maria)')
   })
 })
 
@@ -135,5 +162,6 @@ describe('oldPricePromoAllowed', () => {
   it('só libera a promoção na tabela final', () => {
     assert.equal(oldPricePromoAllowed('FINAL'), true)
     assert.equal(oldPricePromoAllowed('DISTRIBUTOR'), false)
+    assert.equal(oldPricePromoAllowed('PERSONAL_DISTRIBUTOR'), false)
   })
 })

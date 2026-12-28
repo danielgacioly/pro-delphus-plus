@@ -9,7 +9,7 @@ import { libraryEntrySchema, searchLibraryEntries } from '../routes/library.rout
 import { createRentalQuoteSchema, resolveRentalQuote } from '../routes/rentalQuotes.routes.js'
 import { createPendingAction } from './neoPendingActions.js'
 import { defaultQuoteNotes } from './quoteI18n.js'
-import { clientPrefixLabel, hasSpecialPrice, rentalMonths, rentalPeriodLabel } from '@prodelphusplus/shared'
+import { clientPrefixLabel, hasSpecialPrice, rentalMonths, rentalPeriodLabel, visiblePriceTier } from '@prodelphusplus/shared'
 import { HttpError } from '../middleware/errorHandler.js'
 import { normalize, bestMatches } from './fuzzyMatch.js'
 import { declaredExportScope, declaredPrepayment, saidYesToDefault } from './neoConsent.js'
@@ -399,7 +399,7 @@ export async function buscarOrcamentos(args: { numero?: string; cliente?: string
     exportScope: q.exportScope,
     currency: q.currency,
     language: q.language,
-    priceTier: q.priceTier,
+    priceTier: visiblePriceTier(q.priceTier, false),
     freight: q.freight?.toString() ?? null,
     discount: q.discount.toString(),
     total: q.total.toString(),
@@ -612,8 +612,12 @@ export async function proporOrcamento(
 
 export async function proporEdicaoOrcamento(args: { orcamentoId: string } & CreateQuoteInput, userId: string) {
   const { orcamentoId, ...rest } = args
-  const existing = await prisma.quote.findUnique({ where: { id: orcamentoId }, select: { id: true, quoteNumber: true, clientId: true } })
+  const existing = await prisma.quote.findUnique({ where: { id: orcamentoId }, select: { id: true, quoteNumber: true, clientId: true, priceTier: true } })
   if (!existing) throw new HttpError(404, 'Orçamento não encontrado — use buscar_orcamentos pra achar o id certo.')
+  // A tabela pessoal fica fora do NEO: ele mandaria DISTRIBUTOR e trocaria os preços.
+  if (existing.priceTier === 'PERSONAL_DISTRIBUTOR') {
+    throw new HttpError(400, 'Este orçamento só pode ser editado na tela de Orçamentos. Avise a pessoa.')
+  }
   missingQuoteDecisions(rest)
 
   // Orçamento com cliente digitado à mão (clientId null) fazia o modelo

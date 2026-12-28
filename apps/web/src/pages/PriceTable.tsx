@@ -1,11 +1,12 @@
 import { useMemo, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
-import { formatAmount, type ProductDTO, type ProductKind, type SectorDTO } from '@prodelphusplus/shared'
+import { formatAmount, personalTableName, type ProductDTO, type ProductKind, type SectorDTO } from '@prodelphusplus/shared'
 import { api } from '../lib/api'
 import { useAuth } from '../context/AuthContext'
 import { localize, localizeSector, oldPriceLabel } from '../lib/catalogTranslation'
 import { useClickOutside } from '../lib/useClickOutside'
+import { usePersonalPrices } from '../hooks/usePersonalPrices'
 import { Alert, Button, EmptyState, ModeSwitch, Page, SearchField, Skeleton, Toolbar, buttonClasses } from '../components/ui'
 import { IconSliders } from '../components/icons'
 
@@ -37,6 +38,8 @@ interface PriceColumns {
   usd: boolean
   eur: boolean
   usdDistributor: boolean
+  /** Tabela de distribuidor de quem está logado — só aparece para quem tem uma. */
+  usdPersonal: boolean
   /** Preço da tabela anterior à esquerda de cada preço final — só na tela, nunca no PDF. */
   oldPrices: boolean
 }
@@ -50,6 +53,7 @@ const defaultColumns: PriceColumns = {
   usd: true,
   eur: true,
   usdDistributor: false,
+  usdPersonal: false,
   oldPrices: false,
 }
 
@@ -60,10 +64,11 @@ const rentalColumns: PriceColumns = {
   usd: false,
   eur: false,
   usdDistributor: false,
+  usdPersonal: false,
   oldPrices: false,
 }
 
-const columnOptions: { key: keyof PriceColumns; label: string }[] = [
+const baseColumnOptions: { key: keyof PriceColumns; label: string }[] = [
   { key: 'description', label: 'Descrição' },
   { key: 'components', label: 'Componentes' },
   { key: 'brl', label: 'Final BRL' },
@@ -127,9 +132,14 @@ export function PriceTable() {
   const [userColumns, setColumns] = useState<PriceColumns>(loadStoredColumns)
   const [mode, setMode] = useState<'sales' | 'rental'>('sales')
   const rental = mode === 'rental'
+  const { prices: personalPrices, hasTable: hasPersonalTable } = usePersonalPrices()
+  const personalTable = personalTableName(user?.name ?? '')
+  const columnOptions = hasPersonalTable
+    ? [...baseColumnOptions, { key: 'usdPersonal' as const, label: personalTable }]
+    : baseColumnOptions
   // Aluguel: todos os produtos, só com o preço de venda em reais ao lado. O valor
   // do aluguel não é tabelado — é digitado em cada orçamento.
-  const columns = rental ? rentalColumns : userColumns
+  const columns = rental ? rentalColumns : { ...userColumns, usdPersonal: userColumns.usdPersonal && hasPersonalTable }
   const [exporting, setExporting] = useState(false)
   const [columnsOpen, setColumnsOpen] = useState(false)
   const columnsRef = useRef<HTMLDivElement>(null)
@@ -172,7 +182,11 @@ export function PriceTable() {
   }
 
   const priceColumnCount =
-    Number(columns.brl) + Number(columns.usd) + Number(columns.eur) + Number(columns.usdDistributor)
+    Number(columns.brl) +
+    Number(columns.usd) +
+    Number(columns.eur) +
+    Number(columns.usdDistributor) +
+    Number(columns.usdPersonal)
   const activeColumnCount = columnOptions.filter((c) => columns[c.key]).length
 
   // O PDF exportado vai para cliente: nunca leva os preços antigos, mesmo com
@@ -189,6 +203,7 @@ export function PriceTable() {
           usd: columns.usd ? '1' : '0',
           eur: columns.eur ? '1' : '0',
           usdDistributor: columns.usdDistributor ? '1' : '0',
+          usdPersonal: columns.usdPersonal ? '1' : '0',
         },
         responseType: 'blob',
       })
@@ -286,7 +301,8 @@ export function PriceTable() {
               Number(columns.description) +
               Number(showComponents) +
               (Number(columns.brl) + Number(columns.usd) + Number(columns.eur)) * (columns.oldPrices ? 2 : 1) +
-              Number(columns.usdDistributor)
+              Number(columns.usdDistributor) +
+              Number(columns.usdPersonal)
             return (
               <section
                 key={sector}
@@ -349,6 +365,7 @@ export function PriceTable() {
                               {columns.eur && columns.oldPrices && <th className={oldPriceHeadClass}>{oldPriceLabel('EUR', lang)}</th>}
                               {columns.eur && <th className={priceHeadClass}>Final EUR</th>}
                               {columns.usdDistributor && <th className={priceHeadClass}>Distrib. USD</th>}
+                              {columns.usdPersonal && <th className={priceHeadClass}>{personalTable}</th>}
                             </tr>
                             {items.map((product, rowIndex) => (
                               <tr
@@ -394,6 +411,11 @@ export function PriceTable() {
                                 {columns.usdDistributor && (
                                   <td className={priceCellClass}>
                                     {formatPrice(product.priceUSDDistributor, 'USD')}
+                                  </td>
+                                )}
+                                {columns.usdPersonal && (
+                                  <td className={priceCellClass}>
+                                    {formatPrice(personalPrices[product.id] ?? null, 'USD')}
                                   </td>
                                 )}
                               </tr>

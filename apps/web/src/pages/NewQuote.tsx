@@ -5,6 +5,7 @@ import {
   catalogPriceFor,
   clientPrefixLabel,
   defaultQuoteNotes,
+  firstName,
   formatAmount,
   formatOrderNumber,
   hasSpecialPrice,
@@ -40,6 +41,7 @@ import {
   Textarea,
 } from '../components/ui'
 import { repricedUnit, unitPriceToSend } from '../lib/quotePrices'
+import { usePersonalPrices } from '../hooks/usePersonalPrices'
 import { ClientPicker } from '../components/ClientPicker'
 import { Modal } from '../components/Modal'
 import { IconInfo, IconPlus } from '../components/icons'
@@ -49,8 +51,14 @@ const currencySymbol: Record<Currency, string> = { BRL: 'R$', USD: '$', EUR: '�
 // O preço que de fato entra no orçamento continua sendo calculado no
 // servidor; aqui é só a consulta do popup de catálogo. A regra de qual coluna
 // vale é a mesma dos dois lados — ver pricing.ts no pacote compartilhado.
-function quotedCatalogPrice(product: ProductDTO, currency: Currency, priceTier: PriceTier): number | null {
-  const raw = catalogPriceFor(product, currency, priceTier)
+function tablePrice(
+  catalogPrices: CatalogPrices | null,
+  personalPrice: string | undefined,
+  currency: Currency,
+  priceTier: PriceTier,
+): number | null {
+  if (!catalogPrices) return null
+  const raw = catalogPriceFor({ ...catalogPrices, priceUSDPersonal: personalPrice }, currency, priceTier)
   return raw === null || raw === undefined ? null : Number(raw)
 }
 
@@ -106,12 +114,6 @@ function catalogComponentsFor(item: Pick<DraftItem, 'catalogComponents' | 'catal
 
 function oldPricesOf(product: ProductDTO): OldPrices {
   return { oldPriceUSD: product.oldPriceUSD, oldPriceEUR: product.oldPriceEUR, oldPriceBRL: product.oldPriceBRL }
-}
-
-function priceForCatalog(catalogPrices: CatalogPrices | null, currency: Currency, priceTier: PriceTier): number | null {
-  if (!catalogPrices) return null
-  const raw = catalogPriceFor(catalogPrices, currency, priceTier)
-  return raw === null || raw === undefined ? null : Number(raw)
 }
 
 async function searchProducts(search: string) {
@@ -243,6 +245,7 @@ export function NewQuote() {
   const duplicateFrom = searchParams.get('duplicateFrom')
   const sourceQuoteId = editId ?? duplicateFrom
   const { user } = useAuth()
+  const { prices: personalPrices, hasTable: hasPersonalTable } = usePersonalPrices()
   // Só volta do rascunho quando a pessoa pediu (botão "Continuar" do aviso de
   // rascunho, ver DraftReminder). "Novo orçamento" começa em branco, e o
   // primeiro salvamento abaixo já descarta o rascunho anterior.
@@ -372,7 +375,7 @@ export function NewQuote() {
             priceUSDDistributor: product.priceUSDDistributor,
             priceEUR: product.priceEUR,
           }
-          const current = priceForCatalog(catalogPrices, existingQuote.currency, existingQuote.priceTier)
+          const current = tablePrice(catalogPrices, personalPrices[product.id], existingQuote.currency, existingQuote.priceTier)
           const unitPrice =
             isEditing || item.priceEdited ? item.unitPrice : current === null ? '' : String(current)
           return { ...item, oldPrices: oldPricesOf(product), catalogPrices, unitPrice }
@@ -382,7 +385,7 @@ export function NewQuote() {
     return () => {
       cancelled = true
     }
-  }, [existingQuote, isEditing, queryClient])
+  }, [existingQuote, isEditing, queryClient, personalPrices])
 
   const activeQuery = activeIndex !== null ? items[activeIndex].query.trim() : ''
   const { data: suggestions } = useQuery({
@@ -392,7 +395,7 @@ export function NewQuote() {
   })
 
   // Preço efetivo por moeda/tabela é sempre o que vale no orçamento — a
-  // tabela DISTRIBUTOR só existe em USD (mesma regra do backend).
+  // tabela de distribuidor só existe em USD (mesma regra do backend).
   const effectivePriceTier: PriceTier = currency === 'USD' ? priceTier : 'FINAL'
 
   const [infoIndex, setInfoIndex] = useState<number | null>(null)
@@ -402,7 +405,9 @@ export function NewQuote() {
     queryFn: () => fetchProduct(infoProductId),
     enabled: infoIndex !== null && !!infoProductId,
   })
-  const infoCatalogPrice = infoProduct ? quotedCatalogPrice(infoProduct, currency, effectivePriceTier) : null
+  const infoCatalogPrice = infoProduct
+    ? tablePrice(infoProduct, personalPrices[infoProduct.id], currency, effectivePriceTier)
+    : null
   // Catálogo tem descrição em PT pra maioria dos produtos — orçamento em
   // português deve oferecer essa versão, não a em inglês (mesma regra do
   // backend em resolveQuoteData).
@@ -484,7 +489,7 @@ export function NewQuote() {
       priceUSDDistributor: product.priceUSDDistributor,
       priceEUR: product.priceEUR,
     }
-    const catalogPrice = priceForCatalog(catalogPrices, currency, effectivePriceTier)
+    const catalogPrice = tablePrice(catalogPrices, personalPrices[product.id], currency, effectivePriceTier)
     const catalogComponents = product.components ?? ''
     const catalogComponentsPt = product.componentsPt || product.components || ''
     updateItem(index, {
@@ -547,12 +552,12 @@ export function NewQuote() {
     setItems((prev) =>
       prev.map((item) => {
         if (!item.productId || item.priceEdited || !item.catalogPrices) return item
-        const catalog = priceForCatalog(item.catalogPrices, currency, effectivePriceTier)
+        const catalog = tablePrice(item.catalogPrices, personalPrices[item.productId], currency, effectivePriceTier)
         const inSavedTable = existingQuote?.currency === currency && existingQuote.priceTier === effectivePriceTier
         return { ...item, unitPrice: repricedUnit({ saved: item.savedUnitPrice, inSavedTable, catalog }) }
       }),
     )
-  }, [currency, effectivePriceTier, existingQuote])
+  }, [currency, effectivePriceTier, existingQuote, personalPrices])
 
   // Moeda nova sem preço antigo para o produto, ou troca para a tabela de
   // distribuidor: a promoção cai sozinha, em vez de o servidor recusar o
@@ -707,6 +712,9 @@ export function NewQuote() {
                       <Select value={priceTier} onChange={(e) => setPriceTier(e.target.value as PriceTier)}>
                         <option value="FINAL">Final</option>
                         <option value="DISTRIBUTOR">Distribuidor</option>
+                        {(hasPersonalTable || priceTier === 'PERSONAL_DISTRIBUTOR') && (
+                          <option value="PERSONAL_DISTRIBUTOR">Distribuidor ({firstName(user?.name ?? '')})</option>
+                        )}
                       </Select>
                     </Field>
                   )}
@@ -845,7 +853,7 @@ export function NewQuote() {
                               <div>
                                 <p className="text-[12px] font-medium text-neutral-600">
                                   Preço de tabela · {currency}
-                                  {effectivePriceTier === 'DISTRIBUTOR' ? ' (distribuidor)' : ''}
+                                  {effectivePriceTier === 'FINAL' ? '' : ' (distribuidor)'}
                                 </p>
                                 <p className="tabular mt-1 text-[14px] font-semibold text-ink-900">
                                   {infoCatalogPrice !== null
