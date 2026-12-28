@@ -4,7 +4,7 @@ import { buttonClasses } from './buttonStyles'
 /**
  * Interruptor Vendas | Aluguel: botão no mesmo padrão visual do botão de
  * colunas da Tabela de Preços (buttonClasses), com um trilho no meio. Usado
- * na Tabela de Preços e na lista de Orçamentos.
+ * na lista de Orçamentos.
  */
 export function ModeSwitch({
   rental,

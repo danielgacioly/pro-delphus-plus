@@ -7,7 +7,7 @@ import { useAuth } from '../context/AuthContext'
 import { localize, localizeSector, oldPriceLabel } from '../lib/catalogTranslation'
 import { useClickOutside } from '../lib/useClickOutside'
 import { usePersonalPrices } from '../hooks/usePersonalPrices'
-import { Alert, Button, EmptyState, ModeSwitch, Page, SearchField, Skeleton, Toolbar, buttonClasses } from '../components/ui'
+import { Alert, Button, EmptyState, Page, SearchField, Skeleton, Toolbar, buttonClasses } from '../components/ui'
 import { IconSliders } from '../components/icons'
 
 async function fetchProducts(search: string) {
@@ -52,17 +52,6 @@ const defaultColumns: PriceColumns = {
   brl: true,
   usd: true,
   eur: true,
-  usdDistributor: false,
-  usdPersonal: false,
-  oldPrices: false,
-}
-
-const rentalColumns: PriceColumns = {
-  description: true,
-  components: false,
-  brl: true,
-  usd: false,
-  eur: false,
   usdDistributor: false,
   usdPersonal: false,
   oldPrices: false,
@@ -130,16 +119,12 @@ export function PriceTable() {
   const lang = user?.catalogLanguage ?? 'EN'
   const [search, setSearch] = useState('')
   const [userColumns, setColumns] = useState<PriceColumns>(loadStoredColumns)
-  const [mode, setMode] = useState<'sales' | 'rental'>('sales')
-  const rental = mode === 'rental'
   const { prices: personalPrices, hasTable: hasPersonalTable } = usePersonalPrices()
   const personalTable = personalTableName(user?.name ?? '')
   const columnOptions = hasPersonalTable
     ? [...baseColumnOptions, { key: 'usdPersonal' as const, label: personalTable }]
     : baseColumnOptions
-  // Aluguel: todos os produtos, só com o preço de venda em reais ao lado. O valor
-  // do aluguel não é tabelado — é digitado em cada orçamento.
-  const columns = rental ? rentalColumns : { ...userColumns, usdPersonal: userColumns.usdPersonal && hasPersonalTable }
+  const columns = { ...userColumns, usdPersonal: userColumns.usdPersonal && hasPersonalTable }
   const [exporting, setExporting] = useState(false)
   const [columnsOpen, setColumnsOpen] = useState(false)
   const columnsRef = useRef<HTMLDivElement>(null)
@@ -160,7 +145,7 @@ export function PriceTable() {
     // Um produto com mais de um setor aparece uma vez em cada setor.
     const bySector = new Map<string, { COMPLETE_MODEL: ProductDTO[]; COMPONENT: ProductDTO[] }>()
     for (const product of products ?? []) {
-      if (!rental && !isSaleListed(product)) continue
+      if (!isSaleListed(product)) continue
       for (const sector of product.sectors) {
         const group = bySector.get(sector) ?? { COMPLETE_MODEL: [], COMPONENT: [] }
         group[product.kind].push(product)
@@ -168,7 +153,7 @@ export function PriceTable() {
       }
     }
     return Array.from(bySector.entries()).sort((a, b) => a[0].localeCompare(b[0]))
-  }, [products, rental])
+  }, [products])
 
   function toggleColumn(key: keyof PriceColumns) {
     setColumns((prev) => {
@@ -225,8 +210,6 @@ export function PriceTable() {
       description="Consulta de preços por setor. Para alterar um preço, edite o produto correspondente."
     >
       <Toolbar className="mb-6">
-        <ModeSwitch rental={rental} onChange={(r) => setMode(r ? 'rental' : 'sales')} />
-        {!rental && (<>
         <div ref={columnsRef} className="relative">
           <button
             type="button"
@@ -268,17 +251,9 @@ export function PriceTable() {
         <Button variant="primary" size="md" onClick={exportPdf} disabled={exporting}>
           {exporting ? 'Gerando PDF…' : 'Exportar PDF'}
         </Button>
-        </>)}
       </Toolbar>
 
-
-      {rental && (
-        <p className="mb-5 text-[13px] text-neutral-600">
-          Todos os simuladores e equipamentos podem ser alugados, só em reais. O valor do aluguel não é tabelado: é digitado em cada orçamento de aluguel, ao lado do preço de venda.
-        </p>
-      )}
-
-      {!rental && priceColumnCount === 0 && (
+      {priceColumnCount === 0 && (
         <div className="mb-5">
           <Alert tone="warning">Selecione ao menos uma coluna de preço para visualizar os valores.</Alert>
         </div>
@@ -360,7 +335,7 @@ export function PriceTable() {
                                 </th>
                               )}
                               {columns.brl && columns.oldPrices && <th className={oldPriceHeadClass}>{oldPriceLabel('BRL', lang)}</th>}
-                              {columns.brl && <th className={priceHeadClass}>{rental ? 'Preço de venda (R$)' : 'Final BRL'}</th>}
+                              {columns.brl && <th className={priceHeadClass}>Final BRL</th>}
                               {columns.usd && columns.oldPrices && <th className={oldPriceHeadClass}>{oldPriceLabel('USD', lang)}</th>}
                               {columns.usd && <th className={priceHeadClass}>Final USD</th>}
                               {columns.eur && columns.oldPrices && <th className={oldPriceHeadClass}>{oldPriceLabel('EUR', lang)}</th>}
