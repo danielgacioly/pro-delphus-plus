@@ -35,7 +35,7 @@ O que cada área do sistema faz e as regras de negócio por trás dela.
 
 - Catálogo agrupado por setor, com todas as moedas/tabelas lado a lado.
 - Colunas configuráveis (descrição, componentes, cada moeda) — a escolha fica salva no navegador.
-- Exportação em PDF com os mesmos filtros aplicados na tela.
+- Exportação em PDF e em Excel, com os mesmos filtros e colunas aplicados na tela.
 - Idioma de exibição (nome do setor, descrição do produto) segue o idioma do catálogo configurado em Minha Conta.
 
 ### Clientes
