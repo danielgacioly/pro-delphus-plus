@@ -1,3 +1,5 @@
+export const EQUIPMENT_SECTOR = 'Equipment'
+
 // Setores predefinidos com base na tabela de preços oficial da Pro Delphus.
 // É apenas uma lista de sugestões — o campo em si é texto livre.
 export const PREDEFINED_SECTORS = [
@@ -54,5 +56,10 @@ export const PREDEFINED_SECTORS = [
   'Lab - Male Genitals',
   'Lab - Breasts',
   'Lab - Hemorrhoids',
-  'Equipment',
+  EQUIPMENT_SECTOR,
 ] as const
+
+/** Equipamento só é alugado: não entra na tabela de preços de venda nem no PDF dela. */
+export function isSaleListed(product: { sectors: string[] }): boolean {
+  return !product.sectors.includes(EQUIPMENT_SECTOR)
+}
