@@ -8,7 +8,7 @@ function formatPrice(value: string | null, currency: string) {
   return value === null ? '—' : `${currency} ${formatAmount(value)}`
 }
 
-function renderHtml({ language, title, meta, headers, codeOf, prices, sections }: PriceListDocument) {
+function renderHtml({ language, title, meta, registration, headers, codeOf, prices, sections }: PriceListDocument) {
   const sectionsHtml = sections
     .map((section) => {
       const groupsHtml = section.groups
@@ -85,7 +85,7 @@ function renderHtml({ language, title, meta, headers, codeOf, prices, sections }
   <header>
     <div>
       <div class="company-name">${escapeHtml(COMPANY.name)}</div>
-      <div class="company-meta">${escapeHtml(COMPANY.cnpj)}</div>
+      <div class="company-meta">${escapeHtml(registration)}</div>
       <div class="company-meta">${escapeHtml(COMPANY.website)}</div>
     </div>
     <div class="title-block">

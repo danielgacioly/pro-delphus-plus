@@ -23,6 +23,7 @@ const product = (overrides: Partial<PriceListProduct>): PriceListProduct => ({
 })
 
 const data: PriceListData = {
+  language: 'PT',
   products: [product({ components: 'PEÇA' }), product({ sku: '0101', name: 'PEÇA', kind: 'COMPONENT', priceBRL: '90' })],
   columns: { description: true, components: true, brl: true, usd: true, eur: true, usdDistributor: false, usdMarketing: false },
   personalTable: null,
@@ -73,7 +74,7 @@ describe('generatePriceListXlsx', () => {
     })
     assert.deepEqual(headers(full).slice(-3), [
       'DISTRIBUIDOR USD',
-      'MARKETING REPRESENTATIVE',
+      'REPRESENTANTE DE MARKETING',
       'DISTRIBUIDOR USD (ANA)',
     ])
     assert.equal(rowsWith(full, 2, 'MODELO')[0].getCell(9).value, 360)
@@ -92,7 +93,7 @@ describe('generatePriceListXlsx', () => {
     const workbook = await readWorkbook(catalogPriceList({ ...data, products: [product({ sectors })] }))
     assert.deepEqual(workbook.worksheets.map((sheet) => sheet.name), [
       'Outros',
-      'ENDOUROLOGY',
+      'ENDOUROLOGY - Multifunctional',
       'Lab - Hemorrhoids',
       'Pelvic Bidigital Touch',
       'SIMONT ENT and Skull Base',
@@ -103,6 +104,34 @@ describe('generatePriceListXlsx', () => {
       assert.equal(sheet.getCell('A1').value, 'Pro Delphus Simuladores Cirúrgicos')
       assert.equal(rowsWith(sheet, 2, 'MODELO').length, 1)
     }
+  })
+
+  it('em inglês, não deixa rótulo em português', async () => {
+    const sheet = await readSheet({ language: 'EN', search: 'mod', columns: { ...data.columns, usdDistributor: true } })
+    assert.equal(sheet.getCell('A2').value, 'CNPJ: 07.998.535/0001-42 - State Registration: 033901287')
+    const values = new Set((sheet.getRows(1, sheet.rowCount) ?? []).flatMap((row) => row.values as unknown[]))
+    for (const label of ['Price List', 'Filter: "mod"', 'COMPLETE MODELS', 'COMPONENTS / SPARE PARTS', 'NAME', 'DESCRIPTION']) {
+      assert.ok(values.has(label), label)
+    }
+    assert.ok(values.has('DISTRIBUTOR USD'))
+  })
+
+  it('encurta nomes de setor em português sem perder o que os distingue', async () => {
+    const sectors = [
+      'Lab - Vasos Sanguíneos Obstruídos',
+      'ENDOUROLOGIA - Procedimentos Penianos',
+      'Traumato-Ortopedia Pediátrica - Perna',
+      'Modelos de Sutura c/ Velcro para Neo-Knot',
+      'SIMONT - Treinador Otorrino Neuro (módulo ORL e Base de Crânio)',
+    ]
+    const workbook = await readWorkbook(catalogPriceList({ ...data, products: [product({ sectors })] }))
+    assert.deepEqual(workbook.worksheets.map((sheet) => sheet.name), [
+      'ENDOUROLOGIA - Procedimentos',
+      'Lab - Vasos Sanguíneos',
+      'Modelos de Sutura com Velcro',
+      'SIMONT ORL e Base de Crânio',
+      'Traumato-Ortopedia Pediátrica',
+    ])
   })
 
   it('gera o arquivo mesmo sem nenhum produto', async () => {

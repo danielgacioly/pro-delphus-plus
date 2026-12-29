@@ -9,6 +9,7 @@ import {
   personalTableName,
   type ProductDTO,
   type ProductKind,
+  type CatalogLanguage,
   type SectorDTO,
 } from '@prodelphusplus/shared'
 import { api } from '../lib/api'
@@ -143,6 +144,8 @@ export function PriceTable() {
     : baseColumnOptions
   const columns = { ...userColumns, usdPersonal: userColumns.usdPersonal && hasPersonalTable }
   const [exporting, setExporting] = useState<ExportFormat | null>(null)
+  const [chosenExportLang, setExportLang] = useState<CatalogLanguage | null>(null)
+  const exportLang = chosenExportLang ?? lang
   const [columnsOpen, setColumnsOpen] = useState(false)
   const columnsRef = useRef<HTMLDivElement>(null)
   useClickOutside(columnsRef, () => setColumnsOpen(false))
@@ -210,13 +213,15 @@ export function PriceTable() {
           usdDistributor: columns.usdDistributor ? '1' : '0',
           usdMarketing: columns.usdMarketing ? '1' : '0',
           usdPersonal: columns.usdPersonal ? '1' : '0',
+          lang: exportLang,
         },
         responseType: 'blob',
       })
       const url = URL.createObjectURL(data)
       const link = document.createElement('a')
       link.href = url
-      link.download = list === 'KARL_STORZ' ? `price-list-karl-storz.${format}` : `tabela-de-precos.${format}`
+      const fileName = exportLang === 'PT' ? 'tabela-de-precos' : 'price-list'
+      link.download = `${list === 'KARL_STORZ' ? 'price-list-karl-storz' : fileName}.${format}`
       link.click()
       URL.revokeObjectURL(url)
     } finally {
@@ -279,6 +284,17 @@ export function PriceTable() {
           placeholder="Buscar por SKU, nome ou setor"
           className="ml-auto w-full sm:w-80"
         />
+        {list === 'CATALOG' && (
+          <SegmentedControl
+            aria-label="Idioma do arquivo exportado"
+            value={exportLang}
+            onChange={setExportLang}
+            options={[
+              { value: 'PT', label: 'Português' },
+              { value: 'EN', label: 'English' },
+            ]}
+          />
+        )}
         <Button size="md" onClick={() => exportFile('xlsx')} disabled={exporting !== null}>
           {exporting === 'xlsx' ? 'Gerando Excel…' : 'Exportar Excel'}
         </Button>

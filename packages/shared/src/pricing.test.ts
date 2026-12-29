@@ -132,6 +132,7 @@ describe('visiblePriceTier', () => {
 describe('personalTableName', () => {
   it('leva o primeiro nome do dono', () => {
     assert.equal(personalTableName('  Maria Souza Lima '), 'Distribuidor USD (Maria)')
+    assert.equal(personalTableName('Maria Souza Lima', 'EN'), 'Distributor USD (Maria)')
   })
 })
 

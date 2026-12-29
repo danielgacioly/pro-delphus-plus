@@ -35,7 +35,7 @@ O que cada área do sistema faz e as regras de negócio por trás dela.
 
 - Catálogo agrupado por setor, com todas as moedas/tabelas lado a lado.
 - Colunas configuráveis (descrição, componentes, cada moeda) — a escolha fica salva no navegador.
-- Exportação em PDF e em Excel, com os mesmos filtros e colunas aplicados na tela. No Excel, uma aba por setor.
+- Exportação em PDF e em Excel, com os mesmos filtros e colunas aplicados na tela. No Excel, uma aba por setor. O arquivo sai inteiro em português ou em inglês, à escolha na hora de exportar.
 - Cada tabela (finais, Distribuidor, Marketing Representative e Karl Storz) tem preço e reajuste próprios.
 - A lista da Karl Storz sai à parte, em inglês, com o código dela.
 - Idioma de exibição (nome do setor, descrição do produto) segue o idioma do catálogo configurado em Minha Conta.

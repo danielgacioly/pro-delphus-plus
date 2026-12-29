@@ -74,15 +74,22 @@ export function wrappedLineCount(text: string, width: number): number {
  * Nome de aba para um setor: sem os caracteres que o Excel recusa e, se passar
  * do limite, encurtado pela parte que ainda o identifica.
  */
-function sheetName(title: string, taken: Set<string>): string {
+function sheetName(title: string, taken: Set<string>, fallback: string): string {
   // O Excel também recusa nome vazio e apóstrofo nas pontas.
-  let name = title.replace(/[[\]:*?/\\]/g, '-').replace(/^['\s]+|['\s]+$/g, '') || 'Outros'
+  // "c/" e "w/" por extenso: a barra não pode ir no nome e viraria "c-".
+  const spelled = title.replace(/\bc\//g, 'com').replace(/\bw\//g, 'with')
+  let name = spelled.replace(/[[\]:*?/\\]/g, '-').replace(/^['\s]+|['\s]+$/g, '') || fallback
   if (name.length > MAX_SHEET_NAME) {
-    const inParentheses = name.match(/\(([^)]*?)(?: module)?\)$/)?.[1]
+    const inParentheses = name.match(/\((?:módulo )?([^)]*?)(?: module)?\)$/)?.[1]
     if (inParentheses) name = `${name.split(' ')[0]} ${inParentheses}`
-    else name = name.split(' - ')[0]
   }
-  if (name.length > MAX_SHEET_NAME) name = name.slice(0, MAX_SHEET_NAME + 1).replace(/\s+\S*$/, '')
+  if (name.length > MAX_SHEET_NAME) {
+    // Corta entre palavras e tira o que sobrar pendurado no fim ("de", "-", "for").
+    name = name
+      .slice(0, MAX_SHEET_NAME + 1)
+      .replace(/\s+\S*$/, '')
+      .replace(/(\s+(-|e|de|do|da|para|com|and|of|for|with))+$/i, '')
+  }
 
   let unique = name.slice(0, MAX_SHEET_NAME)
   for (let n = 2; taken.has(unique.toLowerCase()); n++) unique = `${name.slice(0, MAX_SHEET_NAME - 3)} ${n}`
@@ -100,7 +107,10 @@ export async function generatePriceListXlsx(document: PriceListDocument): Promis
   const workbook = new ExcelJS.Workbook()
   const taken = new Set<string>()
   const sections = document.sections.length > 0 ? document.sections : [{ title: null, groups: [] }]
-  for (const section of sections) addSheet(workbook, sheetName(section.title ?? document.title, taken), document, section)
+  const fallback = document.language === 'pt' ? 'Outros' : 'Others'
+  for (const section of sections) {
+    addSheet(workbook, sheetName(section.title ?? document.title, taken, fallback), document, section)
+  }
   return Buffer.from(await workbook.xlsx.writeBuffer())
 }
 
@@ -125,7 +135,7 @@ function addSheet(workbook: ExcelJS.Workbook, name: string, document: PriceListD
     ...prices.map(({ header }) => ({ width: Math.max(17, header.length + 4) })),
   ]
 
-  const companyLines = [COMPANY.name, COMPANY.cnpj, COMPANY.website]
+  const companyLines = [COMPANY.name, document.registration, COMPANY.website]
   const titleLines = [document.title, ...document.meta]
   companyLines.forEach((line, index) => {
     const row = sheet.getRow(index + 1)

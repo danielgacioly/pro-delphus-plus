@@ -6,7 +6,7 @@
  * fechar o orçamento e a tela para mostrar o preço de catálogo enquanto a
  * pessoa monta o item. Escrita duas vezes, uma delas sai do lugar.
  */
-import type { Currency, ExportScope, PriceTier, QuoteLanguage } from './enums.js'
+import type { CatalogLanguage, Currency, ExportScope, PriceTier, QuoteLanguage } from './enums.js'
 
 export const MARKETING_REPRESENTATIVE_LABEL = 'Marketing Representative'
 
@@ -167,8 +167,8 @@ export function firstName(name: string): string {
   return name.trim().split(/\s+/)[0]
 }
 
-export function personalTableName(ownerName: string): string {
-  return `Distribuidor USD (${firstName(ownerName)})`
+export function personalTableName(ownerName: string, lang: CatalogLanguage = 'PT'): string {
+  return `${lang === 'PT' ? 'Distribuidor' : 'Distributor'} USD (${firstName(ownerName)})`
 }
 
 /** Como a moeda e a tabela aparecem juntas numa mensagem de erro. */

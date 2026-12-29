@@ -1,6 +1,6 @@
 import { Router, type Request } from 'express'
 import { z } from 'zod'
-import { isKarlStorzOnly, isSaleListed, personalTableName } from '@prodelphusplus/shared'
+import { isKarlStorzOnly, isSaleListed, localize, personalTableName } from '@prodelphusplus/shared'
 import { prisma } from '../lib/prisma.js'
 import { requireAuth } from '../middleware/auth.js'
 import { asyncHandler, HttpError } from '../middleware/errorHandler.js'
@@ -73,6 +73,8 @@ const priceListQuerySchema = z.object({
   usdPersonal: z.enum(['0', '1']).optional(),
   // Lista especial de um cliente; ausente = tabela geral.
   list: z.enum(['KARL_STORZ']).optional(),
+  // A lista de um cliente sai sempre no idioma dele.
+  lang: z.enum(['PT', 'EN']).default('PT'),
 })
 
 async function loadPriceList(req: Request): Promise<PriceListDocument> {
@@ -93,13 +95,18 @@ async function loadPriceList(req: Request): Promise<PriceListDocument> {
         }
       : null
 
+  const language = query.list === 'KARL_STORZ' ? 'EN' : query.lang
+  const sectorNamesPt = new Map(
+    language === 'PT' ? (await prisma.sector.findMany()).map((s) => [s.name, s.namePt || s.name]) : [],
+  )
+
   const list = {
     products: products.map((p) => ({
       sku: p.sku,
       name: p.name,
-      description: p.description,
-      components: p.components,
-      sectors: p.sectors,
+      description: localize(p.description, p.descriptionPt, language),
+      components: localize(p.components, p.componentsPt, language),
+      sectors: p.sectors.map((sector) => sectorNamesPt.get(sector) ?? sector),
       kind: p.kind,
       priceBRL: p.priceBRL?.toString() ?? null,
       priceUSD: p.priceUSD?.toString() ?? null,
@@ -117,6 +124,7 @@ async function loadPriceList(req: Request): Promise<PriceListDocument> {
 
   return catalogPriceList({
     ...list,
+    language,
     products: list.products.filter((p) => !isKarlStorzOnly(p)),
     columns: {
       description: query.description !== '0',
@@ -127,7 +135,7 @@ async function loadPriceList(req: Request): Promise<PriceListDocument> {
       usdDistributor: query.usdDistributor === '1',
       usdMarketing: query.usdMarketing === '1',
     },
-    personalTable: personal && personalTableName(personal.owner.name),
+    personalTable: personal && personalTableName(personal.owner.name, language),
   })
 }
 
