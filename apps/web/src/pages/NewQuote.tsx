@@ -9,8 +9,13 @@ import {
   formatAmount,
   formatOrderNumber,
   hasSpecialPrice,
+  isKarlStorzClient,
+  MARKETING_REPRESENTATIVE_LABEL,
   oldPriceFor,
   oldPricePromoAllowed,
+  priceTierCurrency,
+  priceTierLabel,
+  resolvePriceTier,
   type CatalogPrices,
   type ClientPrefix,
   type Currency,
@@ -82,7 +87,7 @@ interface DraftItem {
   unitPrice: string
   /** Editando: o preço como está gravado, para voltar a ele. */
   savedUnitPrice?: string
-  // Preço de tabela do produto selecionado (as 4 colunas) — null quando não
+  // Preço de tabela do produto selecionado (todas as colunas) — null quando não
   // dá pra saber (editando um orçamento existente, sem re-buscar o produto).
   // Só com isso preenchido é que o preço acompanha troca de moeda/tabela
   // sozinho, igual antes acontecia com o campo vazio.
@@ -102,6 +107,17 @@ interface DraftItem {
   componentsEdited: boolean
   catalogComponents: string
   catalogComponentsPt: string
+}
+
+function catalogPricesOf(product: ProductDTO): CatalogPrices {
+  return {
+    priceBRL: product.priceBRL,
+    priceUSD: product.priceUSD,
+    priceUSDDistributor: product.priceUSDDistributor,
+    priceUSDMarketing: product.priceUSDMarketing,
+    priceEUR: product.priceEUR,
+    priceEURKarlStorz: product.priceEURKarlStorz,
+  }
 }
 
 function catalogDescriptionFor(item: DraftItem, language: QuoteLanguage) {
@@ -193,7 +209,7 @@ function PromoHint({
   const available = tierAllowed && !!item.productId && oldPrice !== null
   const struck = item.unitPrice !== '' && hasSpecialPrice({ listPrice: oldPrice, unitPrice: Number(item.unitPrice) })
   const unavailableReason = !tierAllowed
-    ? 'Promoção só na tabela final, não na de distribuidor'
+    ? 'Promoção só na tabela final'
     : !item.productId
     ? 'Escolha um produto primeiro'
     : item.oldPrices
@@ -369,12 +385,7 @@ export function NewQuote() {
         prev.map((item) => {
           const product = byId.get(item.productId)
           if (!product || item.oldPrices) return item
-          const catalogPrices = {
-            priceBRL: product.priceBRL,
-            priceUSD: product.priceUSD,
-            priceUSDDistributor: product.priceUSDDistributor,
-            priceEUR: product.priceEUR,
-          }
+          const catalogPrices = catalogPricesOf(product)
           const current = tablePrice(catalogPrices, personalPrices[product.id], existingQuote.currency, existingQuote.priceTier)
           const unitPrice =
             isEditing || item.priceEdited ? item.unitPrice : current === null ? '' : String(current)
@@ -394,9 +405,15 @@ export function NewQuote() {
     enabled: activeIndex !== null && activeQuery.length > 0,
   })
 
-  // Preço efetivo por moeda/tabela é sempre o que vale no orçamento — a
-  // tabela de distribuidor só existe em USD (mesma regra do backend).
-  const effectivePriceTier: PriceTier = currency === 'USD' ? priceTier : 'FINAL'
+  // Preço efetivo por moeda/tabela é sempre o que vale no orçamento — fora da
+  // final, cada tabela só existe numa moeda (mesma regra do backend).
+  const effectivePriceTier = resolvePriceTier(currency, priceTier)
+
+  function selectPriceTier(tier: PriceTier) {
+    setPriceTier(tier)
+    const tierCurrency = priceTierCurrency(tier)
+    if (tierCurrency) setCurrency(tierCurrency)
+  }
 
   const [infoIndex, setInfoIndex] = useState<number | null>(null)
   const infoProductId = infoIndex !== null ? items[infoIndex].productId : ''
@@ -419,7 +436,7 @@ export function NewQuote() {
         exportScope,
         language,
         currency,
-        priceTier: currency === 'USD' ? priceTier : 'FINAL',
+        priceTier: effectivePriceTier,
         clientPrefix,
         clientName,
         clientId: clientId ?? undefined,
@@ -483,12 +500,7 @@ export function NewQuote() {
     // padrão do catálogo preenchido, editável.
     const catalogDescription = product.description ?? ''
     const catalogDescriptionPt = product.descriptionPt || product.description || ''
-    const catalogPrices: CatalogPrices = {
-      priceBRL: product.priceBRL,
-      priceUSD: product.priceUSD,
-      priceUSDDistributor: product.priceUSDDistributor,
-      priceEUR: product.priceEUR,
-    }
+    const catalogPrices = catalogPricesOf(product)
     const catalogPrice = tablePrice(catalogPrices, personalPrices[product.id], currency, effectivePriceTier)
     const catalogComponents = product.components ?? ''
     const catalogComponentsPt = product.componentsPt || product.components || ''
@@ -707,17 +719,17 @@ export function NewQuote() {
                       <option value="EUR">Euro (EUR)</option>
                     </Select>
                   </Field>
-                  {currency === 'USD' && (
-                    <Field label="Tabela">
-                      <Select value={priceTier} onChange={(e) => setPriceTier(e.target.value as PriceTier)}>
-                        <option value="FINAL">Final</option>
-                        <option value="DISTRIBUTOR">Distribuidor</option>
-                        {(hasPersonalTable || priceTier === 'PERSONAL_DISTRIBUTOR') && (
-                          <option value="PERSONAL_DISTRIBUTOR">Distribuidor ({firstName(user?.name ?? '')})</option>
-                        )}
-                      </Select>
-                    </Field>
-                  )}
+                  <Field label="Tabela">
+                    <Select value={effectivePriceTier} onChange={(e) => selectPriceTier(e.target.value as PriceTier)}>
+                      <option value="FINAL">Final</option>
+                      <option value="DISTRIBUTOR">Distribuidor (USD)</option>
+                      {(hasPersonalTable || priceTier === 'PERSONAL_DISTRIBUTOR') && (
+                        <option value="PERSONAL_DISTRIBUTOR">Distribuidor {firstName(user?.name ?? '')} (USD)</option>
+                      )}
+                      <option value="MARKETING_REPRESENTATIVE">{MARKETING_REPRESENTATIVE_LABEL} (USD)</option>
+                      <option value="KARL_STORZ">Karl Storz (EUR)</option>
+                    </Select>
+                  </Field>
                 </>
               )}
             </div>
@@ -753,6 +765,13 @@ export function NewQuote() {
                     if (client) {
                       setClientPrefix(client.prefix)
                       setClientCountry(client.country)
+                      // A tabela da Karl Storz acompanha o cliente nos dois
+                      // sentidos: outro cliente nunca herda os preços dela.
+                      if (isKarlStorzClient(client)) {
+                        if (exportScope === 'INTERNATIONAL') selectPriceTier('KARL_STORZ')
+                      } else if (priceTier === 'KARL_STORZ') {
+                        setPriceTier('FINAL')
+                      }
                     } else {
                       setClientCountry(null)
                     }
@@ -852,8 +871,7 @@ export function NewQuote() {
                               </div>
                               <div>
                                 <p className="text-[12px] font-medium text-neutral-600">
-                                  Preço de tabela · {currency}
-                                  {effectivePriceTier === 'FINAL' ? '' : ' (distribuidor)'}
+                                  Preço de tabela · {priceTierLabel(currency, effectivePriceTier)}
                                 </p>
                                 <p className="tabular mt-1 text-[14px] font-semibold text-ink-900">
                                   {infoCatalogPrice !== null

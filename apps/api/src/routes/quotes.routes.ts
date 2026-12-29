@@ -124,7 +124,9 @@ export const createQuoteSchema = z.object({
   // Opcional por compatibilidade: cliente antigo que não manda o campo cai no
   // comportamento histórico, em que o idioma decidia a moeda.
   currency: z.enum(['BRL', 'USD', 'EUR']).optional(),
-  priceTier: z.enum(['FINAL', 'DISTRIBUTOR', 'PERSONAL_DISTRIBUTOR']).default('FINAL'),
+  priceTier: z
+    .enum(['FINAL', 'DISTRIBUTOR', 'PERSONAL_DISTRIBUTOR', 'MARKETING_REPRESENTATIVE', 'KARL_STORZ'])
+    .default('FINAL'),
   clientPrefix: z.enum(['NONE', 'MR', 'MS']).default('NONE'),
   clientName: z.string().min(1),
   // Vínculo com o cadastro de clientes. Opcional: clientName continua sendo o
@@ -224,7 +226,7 @@ export async function resolveQuoteData(data: CreateQuoteInput, requesterId: stri
   }
 
   if (data.items.some((item) => item.oldPricePromo) && !oldPricePromoAllowed(priceTier)) {
-    throw new HttpError(400, 'Promoção com preço antigo só vale na tabela final, não na de distribuidor.')
+    throw new HttpError(400, 'Promoção com preço antigo só vale na tabela final.')
   }
   const withoutOldPrice = data.items.filter(
     (item) => item.oldPricePromo && oldPriceFor(productById.get(item.productId)!, currency) === null,
@@ -269,6 +271,7 @@ export async function resolveQuoteData(data: CreateQuoteInput, requesterId: stri
       const photoDataUri = await photoToDataUri(primaryImage?.url)
       return {
         sku: product.sku,
+        karlStorzCode: priceTier === 'KARL_STORZ' ? product.karlStorzCode : null,
         productId: product.id,
         title,
         titleOverride,
@@ -329,6 +332,7 @@ async function generateQuoteFiles(quoteNumber: string, data: CreateQuoteInput, r
         description: i.description,
         components: i.components,
         sku: i.sku,
+        karlStorzCode: i.karlStorzCode,
         quantity: i.quantity,
         listPrice: i.listPrice,
         unitPrice: i.unitPrice,
@@ -354,6 +358,7 @@ async function generateQuoteFiles(quoteNumber: string, data: CreateQuoteInput, r
         description: i.description,
         components: i.components,
         sku: i.sku,
+        karlStorzCode: i.karlStorzCode,
         quantity: i.quantity,
         listPrice: i.listPrice,
         unitPrice: i.unitPrice,
@@ -428,6 +433,7 @@ export async function createQuoteRecord(data: CreateQuoteInput, requesterId: str
           items: {
             create: lineItems.map((i) => ({
               sku: i.sku,
+              karlStorzCode: i.karlStorzCode,
               productId: i.productId,
               title: i.titleOverride,
               quantity: i.quantity,
@@ -496,6 +502,7 @@ export async function updateQuoteRecord(existingId: string, data: CreateQuoteInp
         items: {
           create: lineItems.map((i) => ({
             sku: i.sku,
+            karlStorzCode: i.karlStorzCode,
             productId: i.productId,
             title: i.titleOverride,
             quantity: i.quantity,

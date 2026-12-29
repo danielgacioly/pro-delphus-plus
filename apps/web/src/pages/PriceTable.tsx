@@ -1,14 +1,25 @@
 import { useMemo, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
-import { formatAmount, isSaleListed, personalTableName, type ProductDTO, type ProductKind, type SectorDTO } from '@prodelphusplus/shared'
+import {
+  formatAmount,
+  isKarlStorzOnly,
+  isSaleListed,
+  MARKETING_REPRESENTATIVE_LABEL,
+  personalTableName,
+  type ProductDTO,
+  type ProductKind,
+  type CatalogLanguage,
+  type SectorDTO,
+} from '@prodelphusplus/shared'
 import { api } from '../lib/api'
 import { useAuth } from '../context/AuthContext'
 import { localize, localizeSector, oldPriceLabel } from '../lib/catalogTranslation'
 import { useClickOutside } from '../lib/useClickOutside'
 import { usePersonalPrices } from '../hooks/usePersonalPrices'
-import { Alert, Button, EmptyState, Page, SearchField, Skeleton, Toolbar, buttonClasses } from '../components/ui'
+import { Alert, Button, EmptyState, Page, SearchField, SegmentedControl, Skeleton, Toolbar, buttonClasses } from '../components/ui'
 import { IconSliders } from '../components/icons'
+import { KarlStorzPriceTable } from '../components/KarlStorzPriceTable'
 
 async function fetchProducts(search: string) {
   const { data } = await api.get<{ products: ProductDTO[] }>('/products', {
@@ -32,6 +43,7 @@ const kindLabel: Record<ProductKind, string> = {
 }
 
 type ExportFormat = 'pdf' | 'xlsx'
+type PriceList = 'CATALOG' | 'KARL_STORZ'
 
 interface PriceColumns {
   description: boolean
@@ -40,6 +52,7 @@ interface PriceColumns {
   usd: boolean
   eur: boolean
   usdDistributor: boolean
+  usdMarketing: boolean
   /** Tabela de distribuidor de quem está logado — só aparece para quem tem uma. */
   usdPersonal: boolean
   /** Preço da tabela anterior à esquerda de cada preço final — só na tela, nunca no PDF. */
@@ -55,6 +68,7 @@ const defaultColumns: PriceColumns = {
   usd: true,
   eur: true,
   usdDistributor: false,
+  usdMarketing: false,
   usdPersonal: false,
   oldPrices: false,
 }
@@ -66,6 +80,7 @@ const baseColumnOptions: { key: keyof PriceColumns; label: string }[] = [
   { key: 'usd', label: 'Final USD' },
   { key: 'eur', label: 'Final EUR' },
   { key: 'usdDistributor', label: 'Distribuidor USD' },
+  { key: 'usdMarketing', label: MARKETING_REPRESENTATIVE_LABEL },
   { key: 'oldPrices', label: 'Preços antigos' },
 ]
 
@@ -120,6 +135,7 @@ export function PriceTable() {
   const navigate = useNavigate()
   const lang = user?.catalogLanguage ?? 'EN'
   const [search, setSearch] = useState('')
+  const [list, setList] = useState<PriceList>('CATALOG')
   const [userColumns, setColumns] = useState<PriceColumns>(loadStoredColumns)
   const { prices: personalPrices, hasTable: hasPersonalTable } = usePersonalPrices()
   const personalTable = personalTableName(user?.name ?? '')
@@ -128,6 +144,8 @@ export function PriceTable() {
     : baseColumnOptions
   const columns = { ...userColumns, usdPersonal: userColumns.usdPersonal && hasPersonalTable }
   const [exporting, setExporting] = useState<ExportFormat | null>(null)
+  const [chosenExportLang, setExportLang] = useState<CatalogLanguage | null>(null)
+  const exportLang = chosenExportLang ?? lang
   const [columnsOpen, setColumnsOpen] = useState(false)
   const columnsRef = useRef<HTMLDivElement>(null)
   useClickOutside(columnsRef, () => setColumnsOpen(false))
@@ -147,7 +165,7 @@ export function PriceTable() {
     // Um produto com mais de um setor aparece uma vez em cada setor.
     const bySector = new Map<string, { COMPLETE_MODEL: ProductDTO[]; COMPONENT: ProductDTO[] }>()
     for (const product of products ?? []) {
-      if (!isSaleListed(product)) continue
+      if (!isSaleListed(product) || isKarlStorzOnly(product)) continue
       for (const sector of product.sectors) {
         const group = bySector.get(sector) ?? { COMPLETE_MODEL: [], COMPONENT: [] }
         group[product.kind].push(product)
@@ -174,6 +192,7 @@ export function PriceTable() {
     Number(columns.usd) +
     Number(columns.eur) +
     Number(columns.usdDistributor) +
+    Number(columns.usdMarketing) +
     Number(columns.usdPersonal)
   const activeColumnCount = columnOptions.filter((c) => columns[c.key]).length
 
@@ -184,6 +203,7 @@ export function PriceTable() {
     try {
       const { data } = await api.get<Blob>(`/products/price-list-${format}`, {
         params: {
+          list: list === 'KARL_STORZ' ? list : undefined,
           search: search || undefined,
           description: columns.description ? '1' : '0',
           components: columns.components ? '1' : '0',
@@ -191,14 +211,17 @@ export function PriceTable() {
           usd: columns.usd ? '1' : '0',
           eur: columns.eur ? '1' : '0',
           usdDistributor: columns.usdDistributor ? '1' : '0',
+          usdMarketing: columns.usdMarketing ? '1' : '0',
           usdPersonal: columns.usdPersonal ? '1' : '0',
+          lang: exportLang,
         },
         responseType: 'blob',
       })
       const url = URL.createObjectURL(data)
       const link = document.createElement('a')
       link.href = url
-      link.download = `tabela-de-precos.${format}`
+      const fileName = exportLang === 'PT' ? 'tabela-de-precos' : 'price-list'
+      link.download = `${list === 'KARL_STORZ' ? 'price-list-karl-storz' : fileName}.${format}`
       link.click()
       URL.revokeObjectURL(url)
     } finally {
@@ -212,44 +235,66 @@ export function PriceTable() {
       description="Consulta de preços por setor. Para alterar um preço, edite o produto correspondente."
     >
       <Toolbar className="mb-6">
-        <div ref={columnsRef} className="relative">
-          <button
-            type="button"
-            onClick={() => setColumnsOpen((s) => !s)}
-            className={buttonClasses({ className: columnsOpen ? 'bg-neutral-100' : undefined })}
-          >
-            <IconSliders className="h-4 w-4" />
-            Colunas
-            <span className="rounded-full bg-neutral-500/12 px-1.5 text-[11px] text-neutral-600">
-              {activeColumnCount}
-            </span>
-          </button>
+        <SegmentedControl
+          aria-label="Lista de preços"
+          value={list}
+          onChange={setList}
+          options={[
+            { value: 'CATALOG', label: 'Catálogo' },
+            { value: 'KARL_STORZ', label: 'Karl Storz' },
+          ]}
+        />
+        {list === 'CATALOG' && (
+          <div ref={columnsRef} className="relative">
+            <button
+              type="button"
+              onClick={() => setColumnsOpen((s) => !s)}
+              className={buttonClasses({ className: columnsOpen ? 'bg-neutral-100' : undefined })}
+            >
+              <IconSliders className="h-4 w-4" />
+              Colunas
+              <span className="rounded-full bg-neutral-500/12 px-1.5 text-[11px] text-neutral-600">
+                {activeColumnCount}
+              </span>
+            </button>
 
-          {columnsOpen && (
-            <div className="animate-scale-in absolute left-0 top-full z-20 mt-2 w-60 origin-top-left rounded-xl border border-neutral-200/70 bg-white p-1.5 shadow-lg">
-              {columnOptions.map((c) => (
-                <label
-                  key={c.key}
-                  className="flex cursor-pointer items-center justify-between rounded-lg px-2.5 py-2 text-[13px] text-neutral-700 transition-colors hover:bg-neutral-500/8"
-                >
-                  {c.label}
-                  <input
-                    type="checkbox"
-                    checked={columns[c.key]}
-                    onChange={() => toggleColumn(c.key)}
-                    className="h-3.5 w-3.5 accent-brand-600"
-                  />
-                </label>
-              ))}
-            </div>
-          )}
-        </div>
+            {columnsOpen && (
+              <div className="animate-scale-in absolute left-0 top-full z-20 mt-2 w-60 origin-top-left rounded-xl border border-neutral-200/70 bg-white p-1.5 shadow-lg">
+                {columnOptions.map((c) => (
+                  <label
+                    key={c.key}
+                    className="flex cursor-pointer items-center justify-between rounded-lg px-2.5 py-2 text-[13px] text-neutral-700 transition-colors hover:bg-neutral-500/8"
+                  >
+                    {c.label}
+                    <input
+                      type="checkbox"
+                      checked={columns[c.key]}
+                      onChange={() => toggleColumn(c.key)}
+                      className="h-3.5 w-3.5 accent-brand-600"
+                    />
+                  </label>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
         <SearchField
           value={search}
           onChange={setSearch}
           placeholder="Buscar por SKU, nome ou setor"
           className="ml-auto w-full sm:w-80"
         />
+        {list === 'CATALOG' && (
+          <SegmentedControl
+            aria-label="Idioma do arquivo exportado"
+            value={exportLang}
+            onChange={setExportLang}
+            options={[
+              { value: 'PT', label: 'Português' },
+              { value: 'EN', label: 'English' },
+            ]}
+          />
+        )}
         <Button size="md" onClick={() => exportFile('xlsx')} disabled={exporting !== null}>
           {exporting === 'xlsx' ? 'Gerando Excel…' : 'Exportar Excel'}
         </Button>
@@ -258,7 +303,7 @@ export function PriceTable() {
         </Button>
       </Toolbar>
 
-      {priceColumnCount === 0 && (
+      {list === 'CATALOG' && priceColumnCount === 0 && (
         <div className="mb-5">
           <Alert tone="warning">Selecione ao menos uma coluna de preço para visualizar os valores.</Alert>
         </div>
@@ -272,7 +317,9 @@ export function PriceTable() {
         </Alert>
       )}
 
-      {!isLoading && !isError && (
+      {!isLoading && !isError && list === 'KARL_STORZ' && <KarlStorzPriceTable products={products ?? []} />}
+
+      {!isLoading && !isError && list === 'CATALOG' && (
         <div className="space-y-9">
           {grouped.map(([sector, groups], groupIndex) => {
             const total = groups.COMPLETE_MODEL.length + groups.COMPONENT.length
@@ -283,6 +330,7 @@ export function PriceTable() {
               Number(showComponents) +
               (Number(columns.brl) + Number(columns.usd) + Number(columns.eur)) * (columns.oldPrices ? 2 : 1) +
               Number(columns.usdDistributor) +
+              Number(columns.usdMarketing) +
               Number(columns.usdPersonal)
             return (
               <section
@@ -346,6 +394,7 @@ export function PriceTable() {
                               {columns.eur && columns.oldPrices && <th className={oldPriceHeadClass}>{oldPriceLabel('EUR', lang)}</th>}
                               {columns.eur && <th className={priceHeadClass}>Final EUR</th>}
                               {columns.usdDistributor && <th className={priceHeadClass}>Distrib. USD</th>}
+                              {columns.usdMarketing && <th className={priceHeadClass}>{MARKETING_REPRESENTATIVE_LABEL}</th>}
                               {columns.usdPersonal && <th className={priceHeadClass}>{personalTable}</th>}
                             </tr>
                             {items.map((product, rowIndex) => (
@@ -393,6 +442,9 @@ export function PriceTable() {
                                   <td className={priceCellClass}>
                                     {formatPrice(product.priceUSDDistributor, 'USD')}
                                   </td>
+                                )}
+                                {columns.usdMarketing && (
+                                  <td className={priceCellClass}>{formatPrice(product.priceUSDMarketing, 'USD')}</td>
                                 )}
                                 {columns.usdPersonal && (
                                   <td className={priceCellClass}>

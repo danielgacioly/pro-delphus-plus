@@ -1,12 +1,12 @@
 import { Router, type Request } from 'express'
 import { z } from 'zod'
-import { isSaleListed, personalTableName } from '@prodelphusplus/shared'
+import { isKarlStorzOnly, isSaleListed, localize, personalTableName } from '@prodelphusplus/shared'
 import { prisma } from '../lib/prisma.js'
 import { requireAuth } from '../middleware/auth.js'
 import { asyncHandler, HttpError } from '../middleware/errorHandler.js'
 import { toProductDTO } from '../lib/dto.js'
 import { upload, publicUrlFor, deleteStoredFile } from '../storage/local.js'
-import type { PriceListData } from '../lib/priceList.js'
+import { catalogPriceList, karlStorzPriceList, type PriceListDocument } from '../lib/priceList.js'
 import { generatePriceListPdf } from '../lib/priceListPdf.js'
 import { generatePriceListXlsx } from '../lib/priceListXlsx.js'
 import { personalPricesOf } from './personalPrices.routes.js'
@@ -26,13 +26,14 @@ const include = { media: true, brochures: true, customizations: true } as const
 // pertencimento exato (`has`), não por trecho. Como o catálogo é pequeno
 // (~500 linhas), a busca livre por SKU, nome, setor e descrição é feita em JS.
 function matchesSearch(
-  product: { sku: string; name: string; sectors: string[]; description: string | null },
+  product: { sku: string; name: string; sectors: string[]; description: string | null; karlStorzCode: string | null },
   needle: string,
 ) {
   const q = needle.toLowerCase()
   return (
     product.sku.toLowerCase().includes(q) ||
     product.name.toLowerCase().includes(q) ||
+    (product.karlStorzCode ?? '').toLowerCase().includes(q) ||
     product.sectors.some((s) => s.toLowerCase().includes(q)) ||
     (product.description ?? '').toLowerCase().includes(q)
   )
@@ -68,10 +69,15 @@ const priceListQuerySchema = z.object({
   usd: z.enum(['0', '1']).optional(),
   eur: z.enum(['0', '1']).optional(),
   usdDistributor: z.enum(['0', '1']).optional(),
+  usdMarketing: z.enum(['0', '1']).optional(),
   usdPersonal: z.enum(['0', '1']).optional(),
+  // Lista especial de um cliente; ausente = tabela geral.
+  list: z.enum(['KARL_STORZ']).optional(),
+  // A lista de um cliente sai sempre no idioma dele.
+  lang: z.enum(['PT', 'EN']).default('PT'),
 })
 
-async function loadPriceList(req: Request): Promise<PriceListData> {
+async function loadPriceList(req: Request): Promise<PriceListDocument> {
   const query = priceListQuerySchema.parse(req.query)
   const search = query.search?.trim() || undefined
 
@@ -89,20 +95,37 @@ async function loadPriceList(req: Request): Promise<PriceListData> {
         }
       : null
 
-  return {
+  const language = query.list === 'KARL_STORZ' ? 'EN' : query.lang
+  const sectorNamesPt = new Map(
+    language === 'PT' ? (await prisma.sector.findMany()).map((s) => [s.name, s.namePt || s.name]) : [],
+  )
+
+  const list = {
     products: products.map((p) => ({
       sku: p.sku,
       name: p.name,
-      description: p.description,
-      components: p.components,
-      sectors: p.sectors,
+      description: localize(p.description, p.descriptionPt, language),
+      components: localize(p.components, p.componentsPt, language),
+      sectors: p.sectors.map((sector) => sectorNamesPt.get(sector) ?? sector),
       kind: p.kind,
       priceBRL: p.priceBRL?.toString() ?? null,
       priceUSD: p.priceUSD?.toString() ?? null,
       priceEUR: p.priceEUR?.toString() ?? null,
       priceUSDDistributor: p.priceUSDDistributor?.toString() ?? null,
       priceUSDPersonal: personal?.prices.get(p.id) ?? null,
+      priceUSDMarketing: p.priceUSDMarketing?.toString() ?? null,
+      karlStorzCode: p.karlStorzCode,
+      priceEURKarlStorz: p.priceEURKarlStorz?.toString() ?? null,
     })),
+    search: search ?? null,
+    generatedAt: new Date(),
+  }
+  if (query.list === 'KARL_STORZ') return karlStorzPriceList(list)
+
+  return catalogPriceList({
+    ...list,
+    language,
+    products: list.products.filter((p) => !isKarlStorzOnly(p)),
     columns: {
       description: query.description !== '0',
       components: query.components !== '0',
@@ -110,11 +133,10 @@ async function loadPriceList(req: Request): Promise<PriceListData> {
       usd: query.usd !== '0',
       eur: query.eur !== '0',
       usdDistributor: query.usdDistributor === '1',
+      usdMarketing: query.usdMarketing === '1',
     },
-    personalTable: personal && personalTableName(personal.owner.name),
-    search: search ?? null,
-    generatedAt: new Date(),
-  }
+    personalTable: personal && personalTableName(personal.owner.name, language),
+  })
 }
 
 productsRouter.get(
@@ -164,6 +186,9 @@ const createProductSchema = z.object({
   priceUSD: z.coerce.number().positive().optional(),
   priceUSDDistributor: z.coerce.number().positive().optional(),
   priceEUR: z.coerce.number().positive().optional(),
+  priceUSDMarketing: z.coerce.number().positive().optional(),
+  karlStorzCode: z.string().trim().min(1).optional(),
+  priceEURKarlStorz: z.coerce.number().positive().optional(),
   oldPriceUSD: z.coerce.number().positive().optional(),
   oldPriceEUR: z.coerce.number().positive().optional(),
   oldPriceBRL: z.coerce.number().positive().optional(),
@@ -197,6 +222,9 @@ const updateProductSchema = z.object({
   priceUSD: z.coerce.number().positive().optional().nullable(),
   priceUSDDistributor: z.coerce.number().positive().optional().nullable(),
   priceEUR: z.coerce.number().positive().optional().nullable(),
+  priceUSDMarketing: z.coerce.number().positive().optional().nullable(),
+  karlStorzCode: z.string().trim().min(1).optional().nullable(),
+  priceEURKarlStorz: z.coerce.number().positive().optional().nullable(),
   oldPriceUSD: z.coerce.number().positive().optional().nullable(),
   oldPriceEUR: z.coerce.number().positive().optional().nullable(),
   oldPriceBRL: z.coerce.number().positive().optional().nullable(),

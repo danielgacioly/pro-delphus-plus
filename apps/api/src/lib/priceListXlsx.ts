@@ -1,13 +1,6 @@
 import ExcelJS from 'exceljs'
 import { COMPANY } from './pdf.js'
-import {
-  PRICE_LIST_TITLE,
-  priceColumns,
-  priceListMeta,
-  priceListSections,
-  type PriceListData,
-  type PriceListProduct,
-} from './priceList.js'
+import type { PriceListDocument, PriceListProduct, PriceListSection } from './priceList.js'
 import { HEADER_FILL, INK, RED, colLetter, thinBorder } from './xlsx.js'
 
 const FONT = 'Arial'
@@ -21,6 +14,8 @@ const MAX_ROW_HEIGHT = 409
 /** Recuo do texto na célula, em caracteres, e o quanto ele tira da largura útil. */
 const INDENT = 1
 const INDENT_WIDTH = 2
+/** Limite do Excel para o nome de uma aba. */
+const MAX_SHEET_NAME = 31
 
 interface TextColumn {
   header: string
@@ -29,22 +24,29 @@ interface TextColumn {
   font: Partial<ExcelJS.Font>
 }
 
-function textColumns({ columns }: PriceListData): TextColumn[] {
-  const onlyName = !columns.description && !columns.components
+function textColumns({ headers, codeOf }: PriceListDocument): TextColumn[] {
+  const onlyName = !headers.description && !headers.components
   const detail = { size: 9, color: { argb: MUTED } }
   return [
-    { header: 'SKU', width: 11, valueOf: (p) => p.sku, font: { size: 10, bold: true, color: { argb: INK } } },
+    { header: headers.code, width: 13, valueOf: codeOf, font: { size: 10, bold: true, color: { argb: INK } } },
     {
-      header: 'Nome',
+      header: headers.name,
       width: onlyName ? 60 : 28,
       valueOf: (p) => p.name,
       font: { size: 10, color: { argb: INK } },
     },
-    ...(columns.description
-      ? [{ header: 'Descrição', width: 48, valueOf: (p: PriceListProduct) => p.description ?? '—', font: detail }]
+    ...(headers.description
+      ? [
+          {
+            header: headers.description,
+            width: headers.components ? 48 : 70,
+            valueOf: (p: PriceListProduct) => p.description ?? '—',
+            font: detail,
+          },
+        ]
       : []),
-    ...(columns.components
-      ? [{ header: 'Componentes', width: 34, valueOf: (p: PriceListProduct) => p.components ?? '—', font: detail }]
+    ...(headers.components
+      ? [{ header: headers.components, width: 34, valueOf: (p: PriceListProduct) => p.components ?? '—', font: detail }]
       : []),
   ]
 }
@@ -68,14 +70,52 @@ export function wrappedLineCount(text: string, width: number): number {
   }, 0)
 }
 
-/** Código só de algarismos vai como número: como texto, o Excel marca a célula com alerta. */
-function skuValue(sku: string): string | number {
-  return String(Number(sku)) === sku ? Number(sku) : sku
+/**
+ * Nome de aba para um setor: sem os caracteres que o Excel recusa e, se passar
+ * do limite, encurtado pela parte que ainda o identifica.
+ */
+function sheetName(title: string, taken: Set<string>, fallback: string): string {
+  // O Excel também recusa nome vazio e apóstrofo nas pontas.
+  // "c/" e "w/" por extenso: a barra não pode ir no nome e viraria "c-".
+  const spelled = title.replace(/\bc\//g, 'com').replace(/\bw\//g, 'with')
+  let name = spelled.replace(/[[\]:*?/\\]/g, '-').replace(/^['\s]+|['\s]+$/g, '') || fallback
+  if (name.length > MAX_SHEET_NAME) {
+    const inParentheses = name.match(/\((?:módulo )?([^)]*?)(?: module)?\)$/)?.[1]
+    if (inParentheses) name = `${name.split(' ')[0]} ${inParentheses}`
+  }
+  if (name.length > MAX_SHEET_NAME) {
+    // Corta entre palavras e tira o que sobrar pendurado no fim ("de", "-", "for").
+    name = name
+      .slice(0, MAX_SHEET_NAME + 1)
+      .replace(/\s+\S*$/, '')
+      .replace(/(\s+(-|e|de|do|da|para|com|and|of|for|with))+$/i, '')
+  }
+
+  let unique = name.slice(0, MAX_SHEET_NAME)
+  for (let n = 2; taken.has(unique.toLowerCase()); n++) unique = `${name.slice(0, MAX_SHEET_NAME - 3)} ${n}`
+  taken.add(unique.toLowerCase())
+  return unique
 }
 
-export async function generatePriceListXlsx(data: PriceListData): Promise<Buffer> {
+/** Código só de algarismos vai como número: como texto, o Excel marca a célula com alerta. */
+function codeValue(code: string): string | number {
+  return String(Number(code)) === code ? Number(code) : code
+}
+
+/** Uma aba por seção; cada uma leva o cabeçalho, para sair completa na impressão. */
+export async function generatePriceListXlsx(document: PriceListDocument): Promise<Buffer> {
   const workbook = new ExcelJS.Workbook()
-  const sheet = workbook.addWorksheet(PRICE_LIST_TITLE, {
+  const taken = new Set<string>()
+  const sections = document.sections.length > 0 ? document.sections : [{ title: null, groups: [] }]
+  const fallback = document.language === 'pt' ? 'Outros' : 'Others'
+  for (const section of sections) {
+    addSheet(workbook, sheetName(section.title ?? document.title, taken, fallback), document, section)
+  }
+  return Buffer.from(await workbook.xlsx.writeBuffer())
+}
+
+function addSheet(workbook: ExcelJS.Workbook, name: string, document: PriceListDocument, section: PriceListSection) {
+  const sheet = workbook.addWorksheet(name, {
     views: [{ showGridLines: false }],
     pageSetup: {
       paperSize: 9,
@@ -87,16 +127,16 @@ export async function generatePriceListXlsx(data: PriceListData): Promise<Buffer
     },
   })
 
-  const texts = textColumns(data)
-  const prices = priceColumns(data)
+  const texts = textColumns(document)
+  const { prices } = document
   const lastCol = texts.length + prices.length
   sheet.columns = [
     ...texts.map(({ width }) => ({ width })),
     ...prices.map(({ header }) => ({ width: Math.max(17, header.length + 4) })),
   ]
 
-  const companyLines = [COMPANY.name, COMPANY.cnpj, COMPANY.website]
-  const titleLines = [PRICE_LIST_TITLE, ...priceListMeta(data)]
+  const companyLines = [COMPANY.name, document.registration, COMPANY.website]
+  const titleLines = [document.title, ...document.meta]
   companyLines.forEach((line, index) => {
     const row = sheet.getRow(index + 1)
     row.height = [28, 14, 20][index]
@@ -115,75 +155,76 @@ export async function generatePriceListXlsx(data: PriceListData): Promise<Buffer
 
   let rowIndex = companyLines.length + 2
 
-  for (const { sector, groups } of priceListSections(data.products)) {
-    const sectorRow = sheet.getRow(rowIndex++)
-    sectorRow.height = 20
-    sectorRow.getCell(1).value = sector.toUpperCase()
+  const { title, groups } = section
+  if (title) {
+    const sectionRow = sheet.getRow(rowIndex++)
+    sectionRow.height = 20
+    sectionRow.getCell(1).value = title.toUpperCase()
     for (let col = 1; col <= lastCol; col++) {
-      const cell = sectorRow.getCell(col)
+      const cell = sectionRow.getCell(col)
       cell.font = { name: FONT, size: 12, bold: true, color: { argb: INK } }
       cell.alignment = { vertical: 'middle' }
       cell.border = { bottom: { style: 'thin', color: { argb: SECTOR_LINE } } }
     }
+  }
 
-    for (const { kind, label, products } of groups) {
-      const kindRow = sheet.getRow(rowIndex++)
-      kindRow.height = 20
-      const kindCell = kindRow.getCell(1)
-      kindCell.value = label.toUpperCase()
-      kindCell.font = { name: FONT, size: 9, bold: true, color: { argb: KIND_INK } }
-      kindCell.alignment = { vertical: 'middle' }
-
-      // Peça não tem componentes: a última coluna de texto ocupa o lugar deles,
-      // e os preços continuam alinhados com os dos modelos completos.
-      const spansComponents = data.columns.components && kind === 'COMPONENT'
-      const visible = spansComponents ? texts.slice(0, -1) : texts
-      const widthOf = (index: number) =>
-        spansComponents && index === visible.length - 1 ? texts[index].width + texts[index + 1].width : texts[index].width
-      const mergeSpan = (row: number) => {
-        if (spansComponents) sheet.mergeCells(row, visible.length, row, texts.length)
-      }
-
-      const headerRow = sheet.getRow(rowIndex)
-      headerRow.height = 20
-      visible.forEach((column, index) => (headerRow.getCell(index + 1).value = column.header.toUpperCase()))
-      prices.forEach((column, index) => (headerRow.getCell(texts.length + index + 1).value = column.header.toUpperCase()))
-      for (let col = 1; col <= lastCol; col++) {
-        const cell = headerRow.getCell(col)
-        cell.font = { name: FONT, size: 9, bold: true, color: { argb: INK } }
-        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: HEADER_FILL } }
-        cell.border = thinBorder
-        cell.alignment = { vertical: 'middle', horizontal: col > texts.length ? 'right' : 'left', indent: INDENT }
-      }
-      mergeSpan(rowIndex++)
-
-      for (const product of products) {
-        const row = sheet.getRow(rowIndex)
-        const lineCounts = visible.map((column, index) => wrappedLineCount(column.valueOf(product), widthOf(index) - INDENT_WIDTH))
-        row.height = Math.min(MAX_ROW_HEIGHT, Math.max(...lineCounts) * LINE_HEIGHT + ROW_PADDING)
-        texts.forEach((column, index) => {
-          const cell = row.getCell(index + 1)
-          if (index < visible.length) cell.value = index === 0 ? skuValue(product.sku) : column.valueOf(product)
-          cell.font = { name: FONT, ...column.font }
-          cell.alignment = { vertical: 'middle', horizontal: 'left', wrapText: true, indent: INDENT }
-          cell.border = thinBorder
-        })
-        prices.forEach(({ currency, priceOf }, index) => {
-          const price = priceOf(product)
-          const cell = row.getCell(texts.length + index + 1)
-          cell.value = price === null ? '—' : Number(price)
-          cell.numFmt = `"${currency}" #,##0.00`
-          cell.font = { name: FONT, size: 10, color: { argb: INK } }
-          cell.alignment = { vertical: 'middle', horizontal: 'right', indent: INDENT }
-          cell.border = thinBorder
-        })
-        mergeSpan(rowIndex++)
-      }
-      rowIndex++
+  for (const { label, showComponents, products } of groups) {
+    if (label) {
+      const labelRow = sheet.getRow(rowIndex++)
+      labelRow.height = 20
+      const labelCell = labelRow.getCell(1)
+      labelCell.value = label.toUpperCase()
+      labelCell.font = { name: FONT, size: 9, bold: true, color: { argb: KIND_INK } }
+      labelCell.alignment = { vertical: 'middle' }
     }
+
+    // Peça não tem componentes: a última coluna de texto ocupa o lugar deles,
+    // e os preços continuam alinhados com os dos modelos completos.
+    const spansComponents = document.headers.components !== null && !showComponents
+    const visible = spansComponents ? texts.slice(0, -1) : texts
+    const widthOf = (index: number) =>
+      spansComponents && index === visible.length - 1 ? texts[index].width + texts[index + 1].width : texts[index].width
+    const mergeSpan = (row: number) => {
+      if (spansComponents) sheet.mergeCells(row, visible.length, row, texts.length)
+    }
+
+    const headerRow = sheet.getRow(rowIndex)
+    headerRow.height = 20
+    visible.forEach((column, index) => (headerRow.getCell(index + 1).value = column.header.toUpperCase()))
+    prices.forEach((column, index) => (headerRow.getCell(texts.length + index + 1).value = column.header.toUpperCase()))
+    for (let col = 1; col <= lastCol; col++) {
+      const cell = headerRow.getCell(col)
+      cell.font = { name: FONT, size: 9, bold: true, color: { argb: INK } }
+      cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: HEADER_FILL } }
+      cell.border = thinBorder
+      cell.alignment = { vertical: 'middle', horizontal: col > texts.length ? 'right' : 'left', indent: INDENT }
+    }
+    mergeSpan(rowIndex++)
+
+    for (const product of products) {
+      const row = sheet.getRow(rowIndex)
+      const lineCounts = visible.map((column, index) => wrappedLineCount(column.valueOf(product), widthOf(index) - INDENT_WIDTH))
+      row.height = Math.min(MAX_ROW_HEIGHT, Math.max(...lineCounts) * LINE_HEIGHT + ROW_PADDING)
+      texts.forEach((column, index) => {
+        const cell = row.getCell(index + 1)
+        if (index < visible.length) cell.value = index === 0 ? codeValue(document.codeOf(product)) : column.valueOf(product)
+        cell.font = { name: FONT, ...column.font }
+        cell.alignment = { vertical: 'middle', horizontal: 'left', wrapText: true, indent: INDENT }
+        cell.border = thinBorder
+      })
+      prices.forEach(({ currency, priceOf }, index) => {
+        const price = priceOf(product)
+        const cell = row.getCell(texts.length + index + 1)
+        cell.value = price === null ? '—' : Number(price)
+        cell.numFmt = `"${currency}" #,##0.00`
+        cell.font = { name: FONT, size: 10, color: { argb: INK } }
+        cell.alignment = { vertical: 'middle', horizontal: 'right', indent: INDENT }
+        cell.border = thinBorder
+      })
+      mergeSpan(rowIndex++)
+    }
+    rowIndex++
   }
 
   sheet.pageSetup.printArea = `A1:${colLetter(lastCol)}${Math.max(rowIndex - 2, companyLines.length)}`
-
-  return Buffer.from(await workbook.xlsx.writeBuffer())
 }

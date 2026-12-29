@@ -57,6 +57,10 @@ enum PriceTier {
   DISTRIBUTOR
   /// Tabela pessoal de quem criou o orçamento (ver PersonalPrice).
   PERSONAL_DISTRIBUTOR
+  /// Tabela Marketing Representative, em dólar (ver Product.priceUSDMarketing).
+  MARKETING_REPRESENTATIVE
+  /// Tabela da Karl Storz, em euro (ver Product.priceEURKarlStorz).
+  KARL_STORZ
 }
 
 enum Currency {
@@ -200,6 +204,10 @@ model Product {
   priceUSD            Decimal?    @db.Decimal(12, 2)
   priceUSDDistributor Decimal?    @db.Decimal(12, 2)
   priceEUR            Decimal?    @db.Decimal(12, 2)
+  priceUSDMarketing   Decimal?    @db.Decimal(12, 2)
+  /// Código do produto na Karl Storz e o preço da tabela dela.
+  karlStorzCode       String?
+  priceEURKarlStorz   Decimal?    @db.Decimal(12, 2)
   /// Preços da tabela anterior (planilha 2025: OLD USD, OLD EURO, REAL ANTIGO).
   /// Só uso interno: coluna "Preços antigos" da Tabela de Preços e a promoção
   /// do orçamento, que usa o preço antigo como o valor riscado do documento.
@@ -364,6 +372,8 @@ model QuoteItem {
   productId     String
   product       Product  @relation(fields: [productId], references: [id])
   sku           String
+  /// Código da Karl Storz impresso no orçamento e no invoice. Só em orçamento da tabela dela.
+  karlStorzCode String?
   /// Nome impresso no documento. Null = usar o nome do produto no catálogo.
   /// Preenchido quando o vendedor edita o nome dentro do orçamento — aí o
   /// texto precisa sobreviver a renomeações posteriores do catálogo.

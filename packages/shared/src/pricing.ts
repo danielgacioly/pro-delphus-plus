@@ -6,14 +6,18 @@
  * fechar o orçamento e a tela para mostrar o preço de catálogo enquanto a
  * pessoa monta o item. Escrita duas vezes, uma delas sai do lugar.
  */
-import type { Currency, ExportScope, PriceTier, QuoteLanguage } from './enums.js'
+import type { CatalogLanguage, Currency, ExportScope, PriceTier, QuoteLanguage } from './enums.js'
 
-/** As quatro colunas de preço do catálogo. Qualquer uma pode estar vazia. */
+export const MARKETING_REPRESENTATIVE_LABEL = 'Marketing Representative'
+
+/** As colunas de preço do catálogo. Qualquer uma pode estar vazia. */
 export interface CatalogPrices {
   priceBRL: unknown
   priceUSD: unknown
   priceUSDDistributor: unknown
   priceEUR: unknown
+  priceUSDMarketing: unknown
+  priceEURKarlStorz: unknown
   /** Preço da tabela pessoal de quem está orçando. Não é coluna do produto. */
   priceUSDPersonal?: unknown
 }
@@ -52,7 +56,9 @@ export const PRICE_TABLES = [
   { key: 'USD_FINAL', column: 'priceUSD', currency: 'USD', label: 'Final USD' },
   { key: 'BRL_FINAL', column: 'priceBRL', currency: 'BRL', label: 'Final BRL' },
   { key: 'USD_DISTRIBUTOR', column: 'priceUSDDistributor', currency: 'USD', label: 'Distribuidor USD' },
+  { key: 'USD_MARKETING', column: 'priceUSDMarketing', currency: 'USD', label: MARKETING_REPRESENTATIVE_LABEL },
   { key: 'EUR_FINAL', column: 'priceEUR', currency: 'EUR', label: 'Final EUR' },
+  { key: 'EUR_KARL_STORZ', column: 'priceEURKarlStorz', currency: 'EUR', label: 'Karl Storz EUR' },
 ] as const satisfies readonly { key: string; column: keyof CatalogPrices; currency: Currency; label: string }[]
 
 export type PriceTable = (typeof PRICE_TABLES)[number]
@@ -81,9 +87,10 @@ export function adjustmentPercent(input: string, direction: AdjustmentDirection)
   return percent
 }
 
-/** Preço depois do reajuste, arredondado em centavos como o banco guarda. */
+/** Preço depois do reajuste: sem centavos, arredondado para cima. */
 export function adjustedPrice(price: number, percent: number): number {
-  return Math.round(price * (1 + percent / 100) * 100) / 100
+  // Conta em inteiros: em ponto flutuante, 100 × 1,1 dá 110,00000000000001 e subiria para 111.
+  return Math.ceil((Math.round(price * 100) * (10_000 + Math.round(percent * 100))) / 1_000_000)
 }
 
 /**
@@ -100,20 +107,54 @@ export function resolveQuoteLocale(input: {
   return { language: input.language, currency: input.currency ?? 'USD' }
 }
 
-/**
- * Preço de distribuidor só existe na coluna de dólar do catálogo, então
- * orçamento em real ou euro cai no preço final mesmo que o formulário peça
- * distribuidor.
- */
+/** A única moeda em que cada tabela existe. A final existe em todas. */
+const TIER_CURRENCY: Record<Exclude<PriceTier, 'FINAL'>, Currency> = {
+  DISTRIBUTOR: 'USD',
+  PERSONAL_DISTRIBUTOR: 'USD',
+  MARKETING_REPRESENTATIVE: 'USD',
+  KARL_STORZ: 'EUR',
+}
+
+export function priceTierCurrency(tier: PriceTier): Currency | null {
+  return tier === 'FINAL' ? null : TIER_CURRENCY[tier]
+}
+
+/** Tabela pedida numa moeda em que ela não existe cai no preço final. */
 export function resolvePriceTier(currency: Currency, requested: PriceTier): PriceTier {
-  return currency === 'USD' ? requested : 'FINAL'
+  return priceTierCurrency(requested) === currency ? requested : 'FINAL'
+}
+
+export function isKarlStorzClient(client: { name: string; institution: string | null }): boolean {
+  return /karl\s*storz/i.test(`${client.name} ${client.institution ?? ''}`)
+}
+
+/** Produto feito só para a Karl Storz: tem o preço dela e nenhum da tabela geral. */
+export function isKarlStorzOnly(product: Pick<CatalogPrices, 'priceBRL' | 'priceUSD' | 'priceEUR' | 'priceEURKarlStorz'>): boolean {
+  return (
+    product.priceEURKarlStorz !== null &&
+    product.priceBRL === null &&
+    product.priceUSD === null &&
+    product.priceEUR === null
+  )
+}
+
+/** Ordem da lista da Karl Storz: pelo código dela, com os produtos sem código no fim. */
+export function compareKarlStorzProducts(
+  a: { karlStorzCode: string | null; name: string },
+  b: { karlStorzCode: string | null; name: string },
+): number {
+  if (a.karlStorzCode === null || b.karlStorzCode === null) {
+    return Number(a.karlStorzCode === null) - Number(b.karlStorzCode === null) || a.name.localeCompare(b.name)
+  }
+  return a.karlStorzCode.localeCompare(b.karlStorzCode) || a.name.localeCompare(b.name)
 }
 
 /** A coluna do catálogo que vale para esta combinação de moeda e tabela. */
 export function catalogPriceFor(product: CatalogPrices, currency: Currency, tier: PriceTier): unknown {
   if (currency === 'BRL') return product.priceBRL
-  if (currency === 'EUR') return product.priceEUR
+  if (currency === 'EUR') return tier === 'KARL_STORZ' ? product.priceEURKarlStorz : product.priceEUR
   if (tier === 'PERSONAL_DISTRIBUTOR') return product.priceUSDPersonal
+  if (tier === 'MARKETING_REPRESENTATIVE') return product.priceUSDMarketing
   return tier === 'DISTRIBUTOR' ? product.priceUSDDistributor : product.priceUSD
 }
 
@@ -126,14 +167,24 @@ export function firstName(name: string): string {
   return name.trim().split(/\s+/)[0]
 }
 
-export function personalTableName(ownerName: string): string {
-  return `Distribuidor USD (${firstName(ownerName)})`
+export function personalTableName(ownerName: string, lang: CatalogLanguage = 'PT'): string {
+  return `${lang === 'PT' ? 'Distribuidor' : 'Distributor'} USD (${firstName(ownerName)})`
 }
 
 /** Como a moeda e a tabela aparecem juntas numa mensagem de erro. */
 export function priceTierLabel(currency: Currency, tier: PriceTier): string {
-  if (tier === 'PERSONAL_DISTRIBUTOR') return `${currency} (sua tabela de distribuidor)`
-  return tier === 'DISTRIBUTOR' ? `${currency} (distribuidor)` : currency
+  switch (tier) {
+    case 'DISTRIBUTOR':
+      return `${currency} (distribuidor)`
+    case 'PERSONAL_DISTRIBUTOR':
+      return `${currency} (sua tabela de distribuidor)`
+    case 'MARKETING_REPRESENTATIVE':
+      return `${currency} (${MARKETING_REPRESENTATIVE_LABEL})`
+    case 'KARL_STORZ':
+      return `${currency} (Karl Storz)`
+    default:
+      return currency
+  }
 }
 
 /**

@@ -73,6 +73,9 @@ export interface ProductDTO {
   priceUSD: string | null
   priceUSDDistributor: string | null
   priceEUR: string | null
+  priceUSDMarketing: string | null
+  karlStorzCode: string | null
+  priceEURKarlStorz: string | null
   /** Preços da tabela anterior — só uso interno (Tabela de Preços e promoção do orçamento). */
   oldPriceUSD: string | null
   oldPriceEUR: string | null

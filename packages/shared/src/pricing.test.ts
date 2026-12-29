@@ -7,6 +7,8 @@ import {
   findPriceTable,
   PRICE_TABLES,
   hasSpecialPrice,
+  isKarlStorzClient,
+  isKarlStorzOnly,
   oldPriceFor,
   oldPricePromoAllowed,
   personalTableName,
@@ -21,6 +23,8 @@ const catalog = {
   priceUSD: 3000,
   priceUSDDistributor: 2100,
   priceEUR: 2500,
+  priceUSDMarketing: 3600,
+  priceEURKarlStorz: 1900,
 }
 
 describe('resolveQuoteLocale', () => {
@@ -73,6 +77,39 @@ describe('catalogPriceFor', () => {
   })
 })
 
+describe('tabela Karl Storz', () => {
+  it('só existe em euro', () => {
+    assert.equal(resolvePriceTier('EUR', 'KARL_STORZ'), 'KARL_STORZ')
+    assert.equal(resolvePriceTier('USD', 'KARL_STORZ'), 'FINAL')
+    assert.equal(catalogPriceFor(catalog, 'EUR', 'KARL_STORZ'), 1900)
+    assert.equal(catalogPriceFor(catalog, 'EUR', 'FINAL'), 2500)
+  })
+
+  it('não troca preço que falta pelo final', () => {
+    assert.equal(catalogPriceFor({ ...catalog, priceEURKarlStorz: null }, 'EUR', 'KARL_STORZ'), null)
+  })
+
+  it('reconhece o cliente pelo nome ou pela instituição', () => {
+    assert.ok(isKarlStorzClient({ name: 'KARL STORZ SE & Co. KG', institution: null }))
+    assert.ok(isKarlStorzClient({ name: 'Ana', institution: 'Karl Storz' }))
+    assert.ok(!isKarlStorzClient({ name: 'Karl Souza', institution: 'Storz Clinic' }))
+  })
+
+  it('separa o produto que só existe para ela', () => {
+    assert.ok(isKarlStorzOnly({ priceBRL: null, priceUSD: null, priceEUR: null, priceEURKarlStorz: 10 }))
+    assert.ok(!isKarlStorzOnly(catalog))
+    assert.ok(!isKarlStorzOnly({ priceBRL: null, priceUSD: null, priceEUR: null, priceEURKarlStorz: null }))
+  })
+})
+
+describe('tabela Marketing Representative', () => {
+  it('tem coluna própria, só em dólar', () => {
+    assert.equal(catalogPriceFor(catalog, 'USD', 'MARKETING_REPRESENTATIVE'), 3600)
+    assert.equal(catalogPriceFor({ ...catalog, priceUSDMarketing: null }, 'USD', 'MARKETING_REPRESENTATIVE'), null)
+    assert.equal(resolvePriceTier('EUR', 'MARKETING_REPRESENTATIVE'), 'FINAL')
+  })
+})
+
 describe('priceTierLabel', () => {
   it('nomeia a tabela de distribuidor junto da moeda', () => {
     assert.equal(priceTierLabel('USD', 'DISTRIBUTOR'), 'USD (distribuidor)')
@@ -95,6 +132,7 @@ describe('visiblePriceTier', () => {
 describe('personalTableName', () => {
   it('leva o primeiro nome do dono', () => {
     assert.equal(personalTableName('  Maria Souza Lima '), 'Distribuidor USD (Maria)')
+    assert.equal(personalTableName('Maria Souza Lima', 'EN'), 'Distributor USD (Maria)')
   })
 })
 
@@ -117,10 +155,11 @@ describe('hasSpecialPrice', () => {
 })
 
 describe('reajuste de preço', () => {
-  it('aplica a porcentagem e arredonda em centavos', () => {
-    assert.equal(adjustedPrice(2874.63, 10), 3162.09)
+  it('aplica a porcentagem e arredonda para cima, sem centavos', () => {
+    assert.equal(adjustedPrice(2874.63, 10), 3163)
     assert.equal(adjustedPrice(1000, -10), 900)
-    assert.equal(adjustedPrice(999.99, 3.5), 1034.99)
+    assert.equal(adjustedPrice(100, 10), 110)
+    assert.equal(adjustedPrice(999.99, 3.5), 1035)
   })
 
   it('o sentido escolhido dá o sinal ao número digitado', () => {
