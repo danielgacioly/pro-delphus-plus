@@ -11,6 +11,7 @@ import {
   isKarlStorzOnly,
   oldPriceFor,
   oldPricePromoAllowed,
+  oldPricePromoHolds,
   personalTableName,
   priceTierLabel,
   resolvePriceTier,
@@ -194,6 +195,16 @@ describe('oldPriceFor', () => {
   it('volta null quando não há preço antigo naquela moeda', () => {
     assert.equal(oldPriceFor(product, 'BRL'), null)
     assert.equal(oldPriceFor({ oldPriceUSD: '0', oldPriceEUR: undefined, oldPriceBRL: '' }, 'USD'), null)
+  })
+})
+
+describe('oldPricePromoHolds', () => {
+  it('vale enquanto o cobrado não passa do antigo', () => {
+    assert.equal(oldPricePromoHolds(338, 330), true)
+    assert.equal(oldPricePromoHolds(338, 338), true)
+    assert.equal(oldPricePromoHolds(338, 353), false)
+    assert.equal(oldPricePromoHolds(null, 353), false)
+    assert.equal(oldPricePromoHolds(undefined, 353), false)
   })
 })
 

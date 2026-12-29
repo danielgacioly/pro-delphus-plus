@@ -4,6 +4,7 @@
  * O que a tela também precisa calcular (moeda por tipo de venda, coluna de
  * preço por moeda e tabela) mora em `packages/shared/src/pricing.ts`.
  */
+import { oldPricePromoHolds } from '@prodelphusplus/shared'
 
 /**
  * Um item só pode ser orçado se o catálogo tiver preço na coluna escolhida —
@@ -63,8 +64,8 @@ export function quoteLineAmounts(input: {
     input.catalogPrice === null || input.catalogPrice === undefined ? null : Number(input.catalogPrice)
   const { kept, typedUnitPrice } = input
   const unitPrice = typedUnitPrice ?? kept?.unitPrice ?? (catalogPrice as number)
-  let listPrice = input.promoOldPrice ?? catalogPrice
-  const promo = input.promoOldPrice !== null && input.promoOldPrice !== undefined
+  const promo = oldPricePromoHolds(input.promoOldPrice, unitPrice)
+  let listPrice = promo ? (input.promoOldPrice as number) : catalogPrice
   // Com a promoção ligada, o riscado é sempre o preço antigo do cadastro hoje:
   // é o que a tela mostra, e não há campo para corrigi-lo à mão.
   if (kept && !promo) {

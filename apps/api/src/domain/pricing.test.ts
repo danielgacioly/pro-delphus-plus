@@ -40,6 +40,21 @@ describe('quoteLineAmounts', () => {
     )
   })
 
+  it('cobrado maior que o antigo: a promoção cai e o riscado volta a ser o de tabela', () => {
+    assert.deepEqual(
+      quoteLineAmounts({ catalogPrice: 353, typedUnitPrice: undefined, quantity: 1, promoOldPrice: 338 }),
+      { listPrice: 353, unitPrice: 353, lineTotal: 353 },
+    )
+  })
+
+  it('preço digitado abaixo do antigo mantém a promoção mesmo com a tabela acima dele', () => {
+    assert.deepEqual(quoteLineAmounts({ catalogPrice: 353, typedUnitPrice: 330, quantity: 1, promoOldPrice: 338 }), {
+      listPrice: 338,
+      unitPrice: 330,
+      lineTotal: 330,
+    })
+  })
+
   it('cobra o preço de tabela quando nada foi digitado', () => {
     assert.deepEqual(quoteLineAmounts({ catalogPrice: 3000, typedUnitPrice: undefined, quantity: 2 }), {
       listPrice: 3000,

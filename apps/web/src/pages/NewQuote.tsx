@@ -13,6 +13,7 @@ import {
   MARKETING_REPRESENTATIVE_LABEL,
   oldPriceFor,
   oldPricePromoAllowed,
+  oldPricePromoHolds,
   priceTierCurrency,
   priceTierLabel,
   resolvePriceTier,
@@ -193,6 +194,12 @@ interface QuoteDraft {
  * interno — o documento só vê o riscado e o preço especial, como em qualquer
  * negociação.
  */
+function promoState(item: DraftItem, currency: Currency) {
+  const oldPrice = item.oldPrices ? oldPriceFor(item.oldPrices, currency) : null
+  const tooHigh = oldPrice !== null && item.unitPrice !== '' && !oldPricePromoHolds(oldPrice, Number(item.unitPrice))
+  return { oldPrice, tooHigh, active: item.oldPricePromo && !tooHigh }
+}
+
 function PromoHint({
   item,
   currency,
@@ -205,16 +212,18 @@ function PromoHint({
   onToggle: (on: boolean) => void
 }) {
   const tierAllowed = oldPricePromoAllowed(priceTier)
-  const oldPrice = item.oldPrices ? oldPriceFor(item.oldPrices, currency) : null
-  const available = tierAllowed && !!item.productId && oldPrice !== null
+  const { oldPrice, tooHigh, active } = promoState(item, currency)
+  const available = tierAllowed && !!item.productId && oldPrice !== null && !tooHigh
   const struck = item.unitPrice !== '' && hasSpecialPrice({ listPrice: oldPrice, unitPrice: Number(item.unitPrice) })
   const unavailableReason = !tierAllowed
     ? 'Promoção só na tabela final'
     : !item.productId
     ? 'Escolha um produto primeiro'
-    : item.oldPrices
-      ? `Este produto não tem preço antigo em ${currency}`
-      : 'Carregando preço antigo…'
+    : tooHigh
+      ? 'O preço é maior que o antigo'
+      : item.oldPrices
+        ? `Este produto não tem preço antigo em ${currency}`
+        : 'Carregando preço antigo…'
   return (
     <span className="block">
       <label
@@ -223,15 +232,17 @@ function PromoHint({
       >
         <input
           type="checkbox"
-          checked={item.oldPricePromo}
-          disabled={!available && !item.oldPricePromo}
+          checked={active}
+          disabled={!available && !active}
           onChange={(e) => onToggle(e.target.checked)}
           className="h-3.5 w-3.5 accent-brand-600"
         />
         Promoção preço antigo
       </label>
       <span className="mt-1 block">
-        {item.oldPricePromo && oldPrice !== null ? (
+        {tierAllowed && tooHigh ? (
+          'Preço maior que o antigo: promoção desativada'
+        ) : active && oldPrice !== null ? (
           <>
             {/* Mesma regra do documento (hasSpecialPrice): só sai riscado
                 quando o antigo é maior que o cobrado. */}
@@ -940,7 +951,7 @@ export function NewQuote() {
                       label={
                         <span className="inline-flex items-center gap-1.5">
                           Preço customizado
-                          {item.oldPricePromo ? (
+                          {promoState(item, currency).active ? (
                             <Badge tone="brand" dot>
                               Promo
                             </Badge>
