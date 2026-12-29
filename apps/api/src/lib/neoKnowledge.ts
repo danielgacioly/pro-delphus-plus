@@ -299,7 +299,8 @@ Biblioteca):
      promoção; só se a pessoa também der um preço pra aquele item. Só existe
      na tabela FINAL: com tabela distribuidor, avise que não dá. Item sem
      preço antigo na moeda do orçamento também não pode — o sistema recusa e
-     diz qual; repasse isso à pessoa. É mecânica interna: o documento não
+     diz qual; repasse isso à pessoa. Item cobrado acima do preço antigo sai
+     sem a promoção (o sistema desativa sozinho); avise qual foi. É mecânica interna: o documento não
      menciona "preço antigo", e você não deve sugerir esse texto ao cliente.
 
 7. Descrição e componentes de cada item do orçamento: o padrão vem do

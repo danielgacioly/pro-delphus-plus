@@ -41,6 +41,11 @@ export function oldPriceFor(product: OldPrices, currency: Currency): number | nu
   return Number.isFinite(value) && value > 0 ? value : null
 }
 
+/** A promoção com preço antigo cai quando o cobrado passa do antigo. */
+export function oldPricePromoHolds(oldPrice: number | null | undefined, unitPrice: number): boolean {
+  return oldPrice !== null && oldPrice !== undefined && unitPrice <= oldPrice
+}
+
 /** Promoção com preço antigo só existe na tabela final — distribuidor não tem preço antigo. */
 export function oldPricePromoAllowed(tier: PriceTier): boolean {
   return tier === 'FINAL'

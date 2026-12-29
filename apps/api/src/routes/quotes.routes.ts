@@ -16,6 +16,7 @@ import {
   catalogPriceFor,
   oldPriceFor,
   oldPricePromoAllowed,
+  oldPricePromoHolds,
   priceTierLabel,
   resolvePriceTier,
   resolveQuoteLocale,
@@ -242,14 +243,15 @@ export async function resolveQuoteData(data: CreateQuoteInput, requesterId: stri
       // O preço de tabela é guardado ao lado do cobrado. Quando os dois
       // diferem, o documento passa a mostrar a coluna de preço especial — daí
       // não bastar sobrescrever `unitPrice` e perder a referência.
-      const oldPricePromo = item.oldPricePromo === true
+      const promoOldPrice = item.oldPricePromo ? oldPriceFor(product, currency) : null
       const { listPrice, unitPrice, lineTotal } = quoteLineAmounts({
         catalogPrice: priceOf(product),
         typedUnitPrice: item.unitPrice,
         quantity: item.quantity,
-        promoOldPrice: oldPricePromo ? oldPriceFor(product, currency) : null,
+        promoOldPrice,
         kept: keptLines[index],
       })
+      const oldPricePromo = oldPricePromoHolds(promoOldPrice, unitPrice)
       // O título (nome/código do produto) sai em negrito; a descrição vem logo depois.
       // Both accept a per-item override: o nome digitado no orçamento é
       // guardado no item (`titleOverride`) para que o documento não mude se o

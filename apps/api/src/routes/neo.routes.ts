@@ -344,7 +344,7 @@ const itemSchema = {
     oldPricePromo: {
       type: Type.BOOLEAN,
       description:
-        'true quando a pessoa pedir "promoção com preços antigos"/"preço antigo"/"old price" pra este item (ou pra todos os itens): o preço antigo vira o valor riscado do documento e o cobrado segue o de catálogo, ou o unitPrice se a pessoa der um. Só na tabela FINAL. OMITA quando a pessoa não pedir.',
+        'true quando a pessoa pedir "promoção com preços antigos"/"preço antigo"/"old price" pra este item (ou pra todos os itens): o preço antigo vira o valor riscado do documento e o cobrado segue o de catálogo, ou o unitPrice se a pessoa der um. Cobrado acima do antigo: o sistema desativa a promoção do item. Só na tabela FINAL. OMITA quando a pessoa não pedir.',
     },
   },
   required: ['productId', 'quantity'],
