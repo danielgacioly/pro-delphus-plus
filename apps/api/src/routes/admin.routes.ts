@@ -2,6 +2,7 @@ import { Router } from 'express'
 import { z } from 'zod'
 import {
   findPriceTable,
+  PERSONAL_PRICES_FOLLOW,
   PRICE_ADJUSTMENT_MAX_PERCENT,
   PRICE_ADJUSTMENT_MIN_PERCENT,
   PRICE_TABLES,
@@ -120,6 +121,11 @@ adminRouter.post(
         FROM price_adjustment_items AS i
         WHERE i."adjustmentId" = ${id} AND i."productId" = p.id AND p.${column} = i."after"
         RETURNING i.id`
+      await tx.$executeRaw`
+        UPDATE personal_prices AS p
+        SET "priceUSD" = i."before", "updatedAt" = ${now}
+        FROM personal_price_adjustment_items AS i
+        WHERE i."adjustmentId" = ${id} AND i."userId" = p."userId" AND i."productId" = p."productId" AND p."priceUSD" = i."after"`
       const restoredIds = restored.map((r) => r.id)
       await tx.priceAdjustmentItem.updateMany({ where: { adjustmentId: id, id: { in: restoredIds } }, data: { restored: true } })
       const skipped = await tx.priceAdjustmentItem.updateMany({
@@ -176,7 +182,7 @@ adminRouter.get(
     }
     res.json({
       productCount,
-      samples: samples.map((p) => ({ name: p.name, sku: p.sku, price: Number(p[table.column]) })),
+      samples: samples.map((p) => ({ id: p.id, name: p.name, sku: p.sku, price: Number(p[table.column]) })),
     })
   }),
 )
@@ -220,7 +226,7 @@ adminRouter.post(
         SET ${column} = CEIL(${column} * (100 + ${percent}::numeric) / 100), "updatedById" = ${req.user!.id}, "updatedAt" = ${new Date()}
         WHERE ${column} IS NOT NULL`
       const after = new Map((await tx.product.findMany({ where })).map((p) => [p.id, p[table.column]]))
-      return tx.priceAdjustment.create({
+      const created = await tx.priceAdjustment.create({
         data: {
           priceTable,
           percent,
@@ -242,6 +248,19 @@ adminRouter.post(
         },
         include: ADJUSTMENT_INCLUDE,
       })
+      if (table.key === PERSONAL_PRICES_FOLLOW) {
+        await tx.$executeRaw`
+          WITH antes AS (SELECT "userId", "productId", "priceUSD" FROM personal_prices FOR UPDATE),
+          depois AS (
+            UPDATE personal_prices AS p
+            SET "priceUSD" = CEIL(p."priceUSD" * (100 + ${percent}::numeric) / 100), "updatedAt" = ${new Date()}
+            FROM antes AS a
+            WHERE p."userId" = a."userId" AND p."productId" = a."productId"
+            RETURNING p."userId", p."productId", a."priceUSD" AS "before", p."priceUSD" AS "after")
+          INSERT INTO personal_price_adjustment_items ("adjustmentId", "userId", "productId", "before", "after")
+          SELECT ${created.id}, "userId", "productId", "before", "after" FROM depois`
+      }
+      return created
     })
     res.status(201).json({ adjustment: toPriceAdjustmentDTO(adjustment, adjustment.id) })
   }),

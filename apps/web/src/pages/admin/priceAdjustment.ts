@@ -1,4 +1,6 @@
 import type { QueryClient } from '@tanstack/react-query'
+import { PERSONAL_PRICES_FOLLOW, type PriceTableKey } from '@prodelphusplus/shared'
+import { usePersonalPrices } from '../../hooks/usePersonalPrices'
 
 export function formatPercent(percent: number) {
   return `${percent > 0 ? '+' : ''}${percent.toLocaleString('pt-BR', { maximumFractionDigits: 2 })}%`
@@ -12,7 +14,14 @@ export function invalidatePrices(queryClient: QueryClient) {
     'price-adjustment-preview',
     'price-adjustments',
     'price-adjustment-items',
+    'personal-prices',
   ]) {
     queryClient.invalidateQueries({ queryKey: [key] })
   }
+}
+
+/** Os preços pessoais de quem está logado, se o reajuste desta tabela mexe neles. */
+export function useFollowingTable(table: PriceTableKey): Record<string, string> | null {
+  const { prices, hasTable } = usePersonalPrices()
+  return table === PERSONAL_PRICES_FOLLOW && hasTable ? prices : null
 }

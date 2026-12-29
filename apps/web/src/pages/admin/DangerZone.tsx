@@ -5,6 +5,7 @@ import {
   adjustmentPercent,
   PRICE_ADJUSTMENT_MAX_PERCENT,
   PRICE_ADJUSTMENT_MIN_PERCENT,
+  personalTableName,
   PRICE_TABLES,
   type AdjustmentDirection,
   type PriceAdjustmentDTO,
@@ -12,11 +13,12 @@ import {
   type SectorDTO,
 } from '@prodelphusplus/shared'
 import { api, getErrorMessage } from '../../lib/api'
+import { useAuth } from '../../context/AuthContext'
 import { ConfirmDeleteModal } from '../../components/ConfirmDeleteModal'
 import { IconTrash } from '../../components/icons'
 import { Alert, Button, Card, Field, Input, SegmentedControl, Select } from '../../components/ui'
 import { PriceAdjustmentHistory } from './PriceAdjustmentHistory'
-import { formatPercent, invalidatePrices } from './priceAdjustment'
+import { formatPercent, invalidatePrices, useFollowingTable } from './priceAdjustment'
 
 function money(currency: string, value: number) {
   return new Intl.NumberFormat('pt-BR', { style: 'currency', currency }).format(value)
@@ -50,6 +52,9 @@ export function DangerZone() {
 function PriceAdjustment({ table }: { table: PriceTable }) {
   const queryClient = useQueryClient()
   const priceTable = table.key
+  const { user } = useAuth()
+  const mine = useFollowingTable(priceTable)
+  const mineNote = mine && user ? ` A sua tabela ${personalTableName(user.name)} recebe o mesmo percentual.` : ''
   const [percentInput, setPercentInput] = useState('')
   const [direction, setDirection] = useState<AdjustmentDirection>('up')
   const [confirming, setConfirming] = useState(false)
@@ -63,7 +68,7 @@ function PriceAdjustment({ table }: { table: PriceTable }) {
   const preview = useQuery({
     queryKey: ['price-adjustment-preview', priceTable],
     queryFn: async () => {
-      const { data } = await api.get<{ productCount: number; samples: { name: string; sku: string; price: number }[] }>(
+      const { data } = await api.get<{ productCount: number; samples: { id: string; name: string; sku: string; price: number }[] }>(
         '/admin/price-adjustments/preview',
         { params: { priceTable } },
       )
@@ -84,7 +89,7 @@ function PriceAdjustment({ table }: { table: PriceTable }) {
       setError(null)
       setPercentInput('')
       setDone(
-        `Reajuste de ${formatPercent(adjustment.percent)} aplicado à tabela ${table.label} — ${adjustment.productCount} produto(s) atualizado(s).`,
+        `Reajuste de ${formatPercent(adjustment.percent)} aplicado à tabela ${table.label} — ${adjustment.productCount} produto(s) atualizado(s).${mineNote}`,
       )
       invalidatePrices(queryClient)
     },
@@ -96,7 +101,7 @@ function PriceAdjustment({ table }: { table: PriceTable }) {
       <h3 className="text-[14px] font-semibold text-ink-900">Reajuste de preços · {table.label}</h3>
       <p className="mt-0.5 text-[12.5px] text-neutral-600">
         Aumenta ou diminui em uma porcentagem todos os preços desta tabela. Orçamentos e pedidos já gerados não
-        mudam.
+        mudam.{mineNote}
       </p>
 
       {done && (
@@ -169,6 +174,8 @@ function PriceAdjustment({ table }: { table: PriceTable }) {
               {preview.data.samples.map((s) => (
                 <li key={s.sku + s.name}>
                   {s.name}: {money(table.currency, s.price)} → {money(table.currency, adjustedPrice(s.price, percent))}
+                  {mine?.[s.id] &&
+                    ` · na sua: ${money(table.currency, Number(mine[s.id]))} → ${money(table.currency, adjustedPrice(Number(mine[s.id]), percent))}`}
                 </li>
               ))}
             </ul>
@@ -181,7 +188,7 @@ function PriceAdjustment({ table }: { table: PriceTable }) {
       {confirming && preview.data && (
         <ConfirmDeleteModal
           title={`Reajustar ${formatPercent(percent)} a tabela ${table.label}?`}
-          description={`Os preços de ${preview.data.productCount} produto(s) na tabela ${table.label} vão mudar. Dá pra desfazer pelo histórico.`}
+          description={`Os preços de ${preview.data.productCount} produto(s) na tabela ${table.label} vão mudar.${mineNote} Dá pra desfazer pelo histórico.`}
           confirmWord="reajustar"
           confirmLabel="Reajustar preços"
           isPending={apply.isPending}

@@ -64,6 +64,9 @@ export const PRICE_TABLES = [
 export type PriceTable = (typeof PRICE_TABLES)[number]
 export type PriceTableKey = PriceTable['key']
 
+/** Reajustar esta tabela leva o mesmo percentual para as tabelas pessoais, que não têm reajuste próprio. */
+export const PERSONAL_PRICES_FOLLOW: PriceTableKey = 'USD_DISTRIBUTOR'
+
 export function findPriceTable(key: string): PriceTable | undefined {
   return PRICE_TABLES.find((t) => t.key === key)
 }
