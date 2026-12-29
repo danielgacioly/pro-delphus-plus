@@ -87,9 +87,10 @@ export function adjustmentPercent(input: string, direction: AdjustmentDirection)
   return percent
 }
 
-/** Preço depois do reajuste, arredondado em centavos como o banco guarda. */
+/** Preço depois do reajuste: sem centavos, arredondado para cima. */
 export function adjustedPrice(price: number, percent: number): number {
-  return Math.round(price * (1 + percent / 100) * 100) / 100
+  // Conta em inteiros: em ponto flutuante, 100 × 1,1 dá 110,00000000000001 e subiria para 111.
+  return Math.ceil((Math.round(price * 100) * (10_000 + Math.round(percent * 100))) / 1_000_000)
 }
 
 /**

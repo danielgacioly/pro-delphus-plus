@@ -154,10 +154,11 @@ describe('hasSpecialPrice', () => {
 })
 
 describe('reajuste de preço', () => {
-  it('aplica a porcentagem e arredonda em centavos', () => {
-    assert.equal(adjustedPrice(2874.63, 10), 3162.09)
+  it('aplica a porcentagem e arredonda para cima, sem centavos', () => {
+    assert.equal(adjustedPrice(2874.63, 10), 3163)
     assert.equal(adjustedPrice(1000, -10), 900)
-    assert.equal(adjustedPrice(999.99, 3.5), 1034.99)
+    assert.equal(adjustedPrice(100, 10), 110)
+    assert.equal(adjustedPrice(999.99, 3.5), 1035)
   })
 
   it('o sentido escolhido dá o sinal ao número digitado', () => {

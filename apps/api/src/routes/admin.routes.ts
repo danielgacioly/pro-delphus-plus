@@ -195,8 +195,8 @@ const adjustmentSchema = z.object({
 
 /**
  * Reajusta todos os preços de uma tabela: cada produto com preço nela passa a
- * valer preço × (1 + %/100), em centavos (a coluna é numeric(12,2) — o próprio
- * Postgres arredonda). Guarda o antes e o depois de cada um, que é o que o
+ * valer preço × (1 + %/100), sem centavos e arredondado para cima — a mesma conta
+ * de adjustedPrice, que a tela usa na prévia. Guarda o antes e o depois de cada um, que é o que o
  * desfazer usa. Orçamentos e pedidos já gerados não mudam: guardam o preço do
  * item na hora em que foram feitos.
  */
@@ -206,7 +206,6 @@ adminRouter.post(
     const { priceTable, percent } = adjustmentSchema.parse(req.body)
     const table = findPriceTable(priceTable)
     if (!table) throw new HttpError(400, 'Tabela de preço desconhecida')
-    const factor = 1 + percent / 100
 
     const adjustment = await prisma.$transaction(async (tx) => {
       await lockAdjustments(tx)
@@ -215,10 +214,11 @@ adminRouter.post(
         SELECT id FROM products WHERE ${sqlColumn(table)} IS NOT NULL FOR UPDATE`
       const where = { id: { in: locked.map((p) => p.id) } }
       const before = await tx.product.findMany({ where })
-      const { count } = await tx.product.updateMany({
-        where,
-        data: { [table.column]: { multiply: factor }, updatedById: req.user!.id },
-      })
+      const column = sqlColumn(table)
+      const count = await tx.$executeRaw`
+        UPDATE products
+        SET ${column} = CEIL(${column} * (100 + ${percent}::numeric) / 100), "updatedById" = ${req.user!.id}, "updatedAt" = ${new Date()}
+        WHERE ${column} IS NOT NULL`
       const after = new Map((await tx.product.findMany({ where })).map((p) => [p.id, p[table.column]]))
       return tx.priceAdjustment.create({
         data: {
