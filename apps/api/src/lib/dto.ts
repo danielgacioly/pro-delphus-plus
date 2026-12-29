@@ -95,6 +95,7 @@ export function toProductDTO(
     priceBRL: product.priceBRL?.toString() ?? null,
     priceUSD: product.priceUSD?.toString() ?? null,
     priceUSDDistributor: product.priceUSDDistributor?.toString() ?? null,
+    priceBRLDistributor: product.priceBRLDistributor?.toString() ?? null,
     priceEUR: product.priceEUR?.toString() ?? null,
     priceUSDMarketing: product.priceUSDMarketing?.toString() ?? null,
     karlStorzCode: product.karlStorzCode,

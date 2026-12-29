@@ -23,6 +23,7 @@ const catalog = {
   priceBRL: 15_000,
   priceUSD: 3000,
   priceUSDDistributor: 2100,
+  priceBRLDistributor: 10_715,
   priceEUR: 2500,
   priceUSDMarketing: 3600,
   priceEURKarlStorz: 1900,
@@ -53,8 +54,9 @@ describe('resolvePriceTier', () => {
     assert.equal(resolvePriceTier('USD', 'DISTRIBUTOR'), 'DISTRIBUTOR')
   })
 
-  it('cai para preço final em real e euro, que não têm coluna de distribuidor', () => {
-    assert.equal(resolvePriceTier('BRL', 'DISTRIBUTOR'), 'FINAL')
+  it('distribuidor existe em dólar e real; em euro e nas tabelas só em dólar, cai para o final', () => {
+    assert.equal(resolvePriceTier('BRL', 'DISTRIBUTOR'), 'DISTRIBUTOR')
+    assert.equal(resolvePriceTier('BRL', 'PERSONAL_DISTRIBUTOR'), 'FINAL')
     assert.equal(resolvePriceTier('EUR', 'DISTRIBUTOR'), 'FINAL')
     assert.equal(resolvePriceTier('EUR', 'PERSONAL_DISTRIBUTOR'), 'FINAL')
   })
@@ -69,6 +71,7 @@ describe('catalogPriceFor', () => {
 
   it('usa a coluna de distribuidor só quando a tabela é distribuidor', () => {
     assert.equal(catalogPriceFor(catalog, 'USD', 'DISTRIBUTOR'), 2100)
+    assert.equal(catalogPriceFor(catalog, 'BRL', 'DISTRIBUTOR'), 10_715)
   })
 
   it('usa o preço pessoal só na tabela pessoal, e nunca cai em outra coluna', () => {

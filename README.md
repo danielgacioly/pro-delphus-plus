@@ -36,7 +36,7 @@ O que cada área do sistema faz e as regras de negócio por trás dela.
 - Catálogo agrupado por setor, com todas as moedas/tabelas lado a lado.
 - Colunas configuráveis (descrição, componentes, cada moeda) — a escolha fica salva no navegador.
 - Exportação em PDF e em Excel, com os mesmos filtros e colunas aplicados na tela. No Excel, uma aba por setor. O arquivo sai inteiro em português ou em inglês, à escolha na hora de exportar.
-- Cada tabela (finais, Distribuidor, Marketing Representative e Karl Storz) tem preço e reajuste próprios. As tabelas pessoais de distribuidor não têm reajuste separado: recebem o mesmo percentual do Distribuidor USD, e o desfazer devolve as duas.
+- Cada tabela (finais, Distribuidor USD e BRL, Marketing Representative e Karl Storz) tem preço e reajuste próprios. As tabelas pessoais de distribuidor não têm reajuste separado: recebem o mesmo percentual do Distribuidor USD, e o desfazer devolve as duas.
 - A lista da Karl Storz sai à parte, em inglês, com o código dela.
 - Idioma de exibição (nome do setor, descrição do produto) segue o idioma do catálogo configurado em Minha Conta.
 
@@ -52,7 +52,7 @@ O que cada área do sistema faz e as regras de negócio por trás dela.
 ### Orçamentos
 
 - Dois tipos, escolhidos explicitamente (não inferidos do idioma do documento): **Nacional** — sempre BRL, sempre em português, sem documentação de exportação — e **Internacional** — USD ou EUR, com o documento em português, inglês ou espanhol.
-- Tabela de preço **Final**, **Distribuidor** ou **Marketing Representative** (só USD) ou **Karl Storz** (só EUR); BRL só tem o preço final. Escolher um cliente Karl Storz já seleciona a tabela dela, e o código dela sai no orçamento e no Invoice.
+- Tabela de preço **Final**, **Distribuidor** ou **Marketing Representative** (só USD) ou **Karl Storz** (só EUR); em BRL, **Final** ou **Distribuidor**. Escolher um cliente Karl Storz já seleciona a tabela dela, e o código dela sai no orçamento e no Invoice.
 - Itens buscados do catálogo por nome/SKU/descrição, com título, descrição e preço editáveis por item. Um preço digitado à mão fica registrado ao lado do preço de tabela, e o documento passa a mostrar as duas colunas quando divergem — é o "preço especial" negociado com o cliente.
 - Frete e desconto opcionais; desconto maior que o total do orçamento é rejeitado, para não sair um total negativo por um dígito a mais digitado por engano.
 - Numeração automática no formato `AAMMDD-NN` (ex.: `260915-01`, primeiro orçamento daquele dia), sem colisão mesmo com duas pessoas gerando ao mesmo tempo.

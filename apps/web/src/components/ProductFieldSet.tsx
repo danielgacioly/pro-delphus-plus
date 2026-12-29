@@ -204,6 +204,13 @@ export function ProductFieldSet({
           <Field label="Preço final EUR">
             <DecimalInput decimals={2} value={value.priceEUR} onValueChange={(priceEUR) => onChange({ priceEUR })} />
           </Field>
+          <Field label="Preço distribuidor BRL">
+            <DecimalInput
+              decimals={2}
+              value={value.priceBRLDistributor}
+              onValueChange={(priceBRLDistributor) => onChange({ priceBRLDistributor })}
+            />
+          </Field>
           <Field label="Preço distribuidor USD">
             <DecimalInput
               decimals={2}
