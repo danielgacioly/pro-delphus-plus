@@ -1,7 +1,7 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
 import ExcelJS from 'exceljs'
-import type { PriceListData, PriceListProduct } from './priceList.js'
+import { catalogPriceList, karlStorzPriceList, type PriceListData, type PriceListDocument, type PriceListProduct } from './priceList.js'
 import { generatePriceListXlsx, wrappedLineCount } from './priceListXlsx.js'
 
 const product = (overrides: Partial<PriceListProduct>): PriceListProduct => ({
@@ -16,22 +16,29 @@ const product = (overrides: Partial<PriceListProduct>): PriceListProduct => ({
   priceEUR: null,
   priceUSDDistributor: '215',
   priceUSDPersonal: null,
+  priceUSDMarketing: '360',
+  karlStorzCode: null,
+  priceEURKarlStorz: null,
   ...overrides,
 })
 
 const data: PriceListData = {
   products: [product({ components: 'PEÇA' }), product({ sku: '0101', name: 'PEÇA', kind: 'COMPONENT', priceBRL: '90' })],
-  columns: { description: true, components: true, brl: true, usd: true, eur: true, usdDistributor: false },
+  columns: { description: true, components: true, brl: true, usd: true, eur: true, usdDistributor: false, usdMarketing: false },
   personalTable: null,
   search: null,
   generatedAt: new Date(0),
 }
 
-async function readSheet(overrides: Partial<PriceListData> = {}) {
+const readSheet = (overrides: Partial<PriceListData> = {}) => readDocument(catalogPriceList({ ...data, ...overrides }))
+
+const readDocument = async (document: PriceListDocument) => (await readWorkbook(document)).worksheets[0]
+
+async function readWorkbook(document: PriceListDocument) {
   const workbook = new ExcelJS.Workbook()
-  const file = await generatePriceListXlsx({ ...data, ...overrides })
+  const file = await generatePriceListXlsx(document)
   await workbook.xlsx.load(file as unknown as ExcelJS.Buffer)
-  return workbook.worksheets[0]
+  return workbook
 }
 
 function rowsWith(sheet: ExcelJS.Worksheet, column: number, value: unknown) {
@@ -57,19 +64,75 @@ describe('generatePriceListXlsx', () => {
     assert.equal(rowsWith(sheet, 1, 100).length, 1)
   })
 
-  it('só leva as tabelas de distribuidor quando pedidas', async () => {
+  it('só leva as tabelas que não são a final quando pedidas', async () => {
     const headers = (sheet: ExcelJS.Worksheet) => rowsWith(sheet, 1, 'SKU')[0].values as unknown[]
-    assert.ok(!headers(await readSheet()).some((h) => String(h).includes('DISTRIBUIDOR')))
+    assert.deepEqual(headers(await readSheet()).slice(-3), ['FINAL BRL', 'FINAL USD', 'FINAL EUR'])
     const full = await readSheet({
-      columns: { ...data.columns, usdDistributor: true },
+      columns: { ...data.columns, usdDistributor: true, usdMarketing: true },
       personalTable: 'Distribuidor USD (Ana)',
     })
-    assert.deepEqual(headers(full).slice(-2), ['DISTRIBUIDOR USD', 'DISTRIBUIDOR USD (ANA)'])
+    assert.deepEqual(headers(full).slice(-3), [
+      'DISTRIBUIDOR USD',
+      'MARKETING REPRESENTATIVE',
+      'DISTRIBUIDOR USD (ANA)',
+    ])
+    assert.equal(rowsWith(full, 2, 'MODELO')[0].getCell(9).value, 360)
+  })
+
+  it('põe cada setor numa aba, com nome que o Excel aceita e sem repetir', async () => {
+    const sectors = [
+      'Lab - Hemorrhoids',
+      'Skin / Wound',
+      'SIMONT - Otorhino Neuro Trainer (ENT and Skull Base module)',
+      'SIMONT - Otorhino Neuro Trainer (Neuroendoscopy module)',
+      'ENDOUROLOGY - Multifunctional Simulator',
+      'Pelvic Bidigital Touch Examination',
+      '',
+    ]
+    const workbook = await readWorkbook(catalogPriceList({ ...data, products: [product({ sectors })] }))
+    assert.deepEqual(workbook.worksheets.map((sheet) => sheet.name), [
+      'Outros',
+      'ENDOUROLOGY',
+      'Lab - Hemorrhoids',
+      'Pelvic Bidigital Touch',
+      'SIMONT ENT and Skull Base',
+      'SIMONT Neuroendoscopy',
+      'Skin - Wound',
+    ])
+    for (const sheet of workbook.worksheets) {
+      assert.equal(sheet.getCell('A1').value, 'Pro Delphus Simuladores Cirúrgicos')
+      assert.equal(rowsWith(sheet, 2, 'MODELO').length, 1)
+    }
   })
 
   it('gera o arquivo mesmo sem nenhum produto', async () => {
     const sheet = await readSheet({ products: [] })
     assert.equal(sheet.getCell('A1').value, 'Pro Delphus Simuladores Cirúrgicos')
+  })
+})
+
+describe('lista da Karl Storz', () => {
+  it('só leva os produtos com preço dela, uma vez cada, na ordem do código dela', async () => {
+    const sheet = await readDocument(
+      karlStorzPriceList({
+        search: null,
+        generatedAt: new Date(0),
+        products: [
+          product({ name: 'SEM CÓDIGO', priceEURKarlStorz: '30' }),
+          product({ name: 'SEGUNDO', karlStorzCode: '27345B', priceEURKarlStorz: '20', sectors: ['A', 'B'] }),
+          product({ name: 'FORA', karlStorzCode: '27345C' }),
+          product({ name: 'PRIMEIRO', karlStorzCode: '27345A', priceEURKarlStorz: '10' }),
+        ],
+      }),
+    )
+    const [header] = rowsWith(sheet, 1, 'STORZ #')
+    const rows = (sheet.getRows(header.number + 1, 3) ?? []).map((row) => [1, 2, 4].map((col) => row.getCell(col).value))
+    assert.deepEqual(rows, [
+      ['27345A', 'PRIMEIRO', 10],
+      ['27345B', 'SEGUNDO', 20],
+      ['', 'SEM CÓDIGO', 30],
+    ])
+    assert.equal(rowsWith(sheet, 2, 'FORA').length, 0)
   })
 })
 

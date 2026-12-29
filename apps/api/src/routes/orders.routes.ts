@@ -373,6 +373,7 @@ async function buildAndWriteDocuments(
       title: string | null
       description: string
       components: string | null
+      karlStorzCode: string | null
       product: { name: string; weightKg: unknown }
     }[]
   },
@@ -398,6 +399,7 @@ async function buildAndWriteDocuments(
     title: item.title ?? item.product.name,
     // Onde a descrição aparece, os componentes aparecem junto (modelo completo).
     description: [item.description.trim(), componentsLine(quote.language, item.components)].filter(Boolean).join('\n'),
+    karlStorzCode: item.karlStorzCode,
     quantity: item.quantity,
     unitPrice: Number(item.unitPrice),
     lineTotal: Number(item.lineTotal),

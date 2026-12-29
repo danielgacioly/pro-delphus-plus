@@ -2,28 +2,25 @@ import { formatAmount } from '@prodelphusplus/shared'
 import { COMPANY } from './pdf.js'
 import { escapeHtml } from './html.js'
 import { renderPdf } from './browser.js'
-import { PRICE_LIST_TITLE, priceColumns, priceListMeta, priceListSections, type PriceListData } from './priceList.js'
+import type { PriceListDocument } from './priceList.js'
 
 function formatPrice(value: string | null, currency: string) {
   return value === null ? '—' : `${currency} ${formatAmount(value)}`
 }
 
-function renderHtml(data: PriceListData) {
-  const prices = priceColumns(data)
-
-  const sectionsHtml = priceListSections(data.products)
-    .map(({ sector, groups }) => {
-      const kindsHtml = groups
-        .map(({ kind, label, products }) => {
-          const showComponents = data.columns.components && kind === 'COMPLETE_MODEL'
-          const rows = products
+function renderHtml({ language, title, meta, headers, codeOf, prices, sections }: PriceListDocument) {
+  const sectionsHtml = sections
+    .map((section) => {
+      const groupsHtml = section.groups
+        .map((group) => {
+          const rows = group.products
             .map(
               (product) => `
                 <tr>
-                  <td class="sku">${escapeHtml(product.sku)}</td>
-                  <td>${escapeHtml(product.name)}</td>
-                  ${data.columns.description ? `<td class="desc">${escapeHtml(product.description ?? '—')}</td>` : ''}
-                  ${showComponents ? `<td class="desc">${escapeHtml(product.components ?? '—')}</td>` : ''}
+                  <td class="sku">${escapeHtml(codeOf(product))}</td>
+                  <td class="name">${escapeHtml(product.name)}</td>
+                  ${headers.description ? `<td class="desc">${escapeHtml(product.description ?? '—')}</td>` : ''}
+                  ${group.showComponents ? `<td class="desc">${escapeHtml(product.components ?? '—')}</td>` : ''}
                   ${prices.map((c) => `<td class="num">${formatPrice(c.priceOf(product), c.currency)}</td>`).join('')}
                 </tr>`,
             )
@@ -31,14 +28,14 @@ function renderHtml(data: PriceListData) {
 
           return `
             <div class="kind-block">
-              <h3>${label}</h3>
+              ${group.label ? `<h3>${escapeHtml(group.label)}</h3>` : ''}
               <table>
                 <thead>
                   <tr>
-                    <th>SKU</th>
-                    <th>Nome</th>
-                    ${data.columns.description ? '<th>Descrição</th>' : ''}
-                    ${showComponents ? '<th>Componentes</th>' : ''}
+                    <th>${escapeHtml(headers.code)}</th>
+                    <th>${escapeHtml(headers.name)}</th>
+                    ${headers.description ? `<th>${escapeHtml(headers.description)}</th>` : ''}
+                    ${group.showComponents && headers.components ? `<th>${escapeHtml(headers.components)}</th>` : ''}
                     ${prices.map((c) => `<th class="num">${escapeHtml(c.header)}</th>`).join('')}
                   </tr>
                 </thead>
@@ -49,15 +46,15 @@ function renderHtml(data: PriceListData) {
         .join('')
 
       return `
-        <div class="sector-block">
-          <h2>${escapeHtml(sector)}</h2>
-          ${kindsHtml}
+        <div class="sector-block${section.title ? '' : ' flowing'}">
+          ${section.title ? `<h2>${escapeHtml(section.title)}</h2>` : ''}
+          ${groupsHtml}
         </div>`
     })
     .join('')
 
   return `<!doctype html>
-<html lang="pt">
+<html lang="${language}">
 <head>
 <meta charset="utf-8" />
 <style>
@@ -70,6 +67,9 @@ function renderHtml(data: PriceListData) {
   .title { font-size: 22px; font-weight: 800; }
   .meta { font-size: 10px; color: #4a4a4a; margin-top: 4px; }
   .sector-block { margin-bottom: 18px; page-break-inside: avoid; }
+  .sector-block.flowing { page-break-inside: auto; }
+  .sector-block.flowing .name { white-space: nowrap; }
+  tr { page-break-inside: avoid; }
   .sector-block h2 { font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; border-bottom: 1px solid #d8d5cb; padding-bottom: 4px; margin: 0 0 8px; }
   .kind-block { margin-bottom: 10px; }
   .kind-block h3 { font-size: 10px; text-transform: uppercase; color: #6a6a6a; margin: 0 0 4px; }
@@ -89,8 +89,8 @@ function renderHtml(data: PriceListData) {
       <div class="company-meta">${escapeHtml(COMPANY.website)}</div>
     </div>
     <div class="title-block">
-      <div class="title">${PRICE_LIST_TITLE}</div>
-      ${priceListMeta(data).map((line) => `<div class="meta">${escapeHtml(line)}</div>`).join('')}
+      <div class="title">${escapeHtml(title)}</div>
+      ${meta.map((line) => `<div class="meta">${escapeHtml(line)}</div>`).join('')}
     </div>
   </header>
   ${sectionsHtml}
@@ -98,6 +98,6 @@ function renderHtml(data: PriceListData) {
 </html>`
 }
 
-export async function generatePriceListPdf(data: PriceListData): Promise<Buffer> {
-  return renderPdf(renderHtml(data), { format: 'A4', printBackground: true, margin: { top: '20px', bottom: '20px' } })
+export async function generatePriceListPdf(document: PriceListDocument): Promise<Buffer> {
+  return renderPdf(renderHtml(document), { format: 'A4', printBackground: true, margin: { top: '20px', bottom: '20px' } })
 }

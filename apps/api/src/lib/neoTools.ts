@@ -614,8 +614,8 @@ export async function proporEdicaoOrcamento(args: { orcamentoId: string } & Crea
   const { orcamentoId, ...rest } = args
   const existing = await prisma.quote.findUnique({ where: { id: orcamentoId }, select: { id: true, quoteNumber: true, clientId: true, priceTier: true } })
   if (!existing) throw new HttpError(404, 'Orçamento não encontrado — use buscar_orcamentos pra achar o id certo.')
-  // A tabela pessoal fica fora do NEO: ele mandaria DISTRIBUTOR e trocaria os preços.
-  if (existing.priceTier === 'PERSONAL_DISTRIBUTOR') {
+  // O NEO só conhece FINAL e DISTRIBUTOR: nas outras tabelas ele trocaria os preços.
+  if (existing.priceTier !== 'FINAL' && existing.priceTier !== 'DISTRIBUTOR') {
     throw new HttpError(400, 'Este orçamento só pode ser editado na tela de Orçamentos. Avise a pessoa.')
   }
   missingQuoteDecisions(rest)

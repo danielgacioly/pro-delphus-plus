@@ -208,6 +208,8 @@ export function Quotes() {
                         {q.priceTier === 'PERSONAL_DISTRIBUTOR' && (
                           <Badge tone="ink">Distrib. ({firstName(q.createdBy.name)})</Badge>
                         )}
+                        {q.priceTier === 'MARKETING_REPRESENTATIVE' && <Badge tone="ink">Marketing Rep.</Badge>}
+                        {q.priceTier === 'KARL_STORZ' && <Badge tone="ink">Karl Storz</Badge>}
                       </span>
                     </Td>
                     <Td className="tabular whitespace-nowrap text-neutral-600">

@@ -15,7 +15,7 @@ export type QuoteLanguage = 'PT' | 'EN' | 'ES'
 export type ExportScope = 'NATIONAL' | 'INTERNATIONAL'
 
 /** PERSONAL_DISTRIBUTOR = a tabela de um usuário só; ver PersonalPrice no schema. */
-export type PriceTier = 'FINAL' | 'DISTRIBUTOR' | 'PERSONAL_DISTRIBUTOR'
+export type PriceTier = 'FINAL' | 'DISTRIBUTOR' | 'PERSONAL_DISTRIBUTOR' | 'MARKETING_REPRESENTATIVE' | 'KARL_STORZ'
 
 export type Currency = 'BRL' | 'USD' | 'EUR'
 

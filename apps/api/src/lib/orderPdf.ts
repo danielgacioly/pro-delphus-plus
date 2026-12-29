@@ -5,6 +5,7 @@ import { formatOrderNumber } from '@prodelphusplus/shared'
 import type { PackingListBoxPage } from '../domain/packaging.js'
 import { COMPANY } from './pdf.js'
 import { escapeHtml, nl2br } from './html.js'
+import { karlStorzCodeLine } from './quoteI18n.js'
 import { renderPdf as renderPdfWithBrowser } from './browser.js'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
@@ -29,6 +30,7 @@ const NCM_HS_CODE = '90230000'
 export interface OrderDocItem {
   title: string
   description: string
+  karlStorzCode: string | null
   quantity: number
   unitPrice: number
   lineTotal: number
@@ -101,8 +103,12 @@ function fmtDateShort(date: Date) {
 function renderItemDescription(item: OrderDocItem) {
   const title = `<strong>${escapeHtml(item.title)}</strong>`
   const description = item.description.trim()
-  if (!description) return title
-  return `${title}<br /><span class="item-desc">${nl2br(description)}</span>`
+  const storzCode = karlStorzCodeLine(item.karlStorzCode)
+  return [
+    title,
+    description ? `<br /><span class="item-desc">${nl2br(description)}</span>` : '',
+    storzCode ? `<span class="storz-code">${escapeHtml(storzCode)}</span>` : '',
+  ].join('')
 }
 
 // Invoice/Packing List (o modelo "estilo invoice", não a Packing List Box)
@@ -204,6 +210,12 @@ const INVOICE_LABELS = {
   },
 } as const
 
+const RED = '#ef1818'
+const INK = '#1a1a1a'
+const MUTED = '#6a6a6a'
+const BORDER = '#c7c4ba'
+const PANEL_BG = '#dedad0'
+
 // Aplicado só na Packing List (não no Invoice) — pedido explícito de deixar
 // a fonte bem maior pra facilitar a leitura de quem confere a carga.
 const PACKING_LIST_FONT_BOOST = `
@@ -214,15 +226,10 @@ const PACKING_LIST_FONT_BOOST = `
   table.items thead th { font-size: 13px; }
   table.items td { font-size: 14px; }
   .item-desc { font-size: 12.5px; }
+  .storz-code { display: block; font-size: 12.5px; font-weight: 700; color: ${RED}; }
   .info-col h3, .info-side .cell b { font-size: 10.5px; }
   .info-col .body, .info-side .cell { font-size: 13px; }
 `
-
-const RED = '#ef1818'
-const INK = '#1a1a1a'
-const MUTED = '#6a6a6a'
-const BORDER = '#c7c4ba'
-const PANEL_BG = '#dedad0'
 
 const SHARED_STYLE = `
   * { box-sizing: border-box; }
@@ -247,6 +254,7 @@ const SHARED_STYLE = `
   table.items td { border-top: 1px solid ${BORDER}; padding: 6px 12px; vertical-align: top; font-size: 10px; }
   table.items td.num { text-align: center; white-space: nowrap; vertical-align: middle; font-variant-numeric: tabular-nums; }
   .item-desc { color: #444; font-size: 9px; font-style: italic; display: block; margin-top: 1px; }
+  .storz-code { color: ${RED}; font-size: 9px; font-weight: 700; display: block; margin-top: 1px; }
   .extra-row td { color: ${MUTED}; }
   .extra-row.discount-row td { color: ${RED}; font-weight: 700; }
   .total-bar { display: flex; justify-content: flex-end; align-items: center; gap: 14px; border: 1px solid ${BORDER}; border-radius: 8px; padding: 8px 14px; margin: -6px 0 14px; background: ${PANEL_BG}; }

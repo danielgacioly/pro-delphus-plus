@@ -3,7 +3,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { clientPrefixLabel, hasSpecialPrice } from '@prodelphusplus/shared'
 import { renderPdf } from './browser.js'
-import { LABELS, componentsLine, formatMoney, skuLine, type QuoteLanguage } from './quoteI18n.js'
+import { LABELS, componentsLine, formatMoney, karlStorzCodeLine, skuLine, type QuoteLanguage } from './quoteI18n.js'
 import { escapeHtml } from './html.js'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
@@ -26,6 +26,7 @@ export interface QuotePdfItem {
   components: string
   /** Código do produto — sai como "Cod. …" numa linha própria no fim do item. */
   sku: string
+  karlStorzCode: string | null
   quantity: number
   /** Preço de catálogo. Null quando o produto não tinha preço na moeda do orçamento. */
   listPrice: number | null
@@ -129,7 +130,12 @@ function renderItemDescription(item: QuotePdfItem, language: QuoteLanguage) {
   const body = [item.description.trim(), componentsLine(language, item.components)].filter(Boolean).join('\n')
   const text = body ? `${title} - ${escapeHtml(body).replace(/\n/g, '<br />')}` : title
   const code = skuLine(item.sku)
-  return code ? `${text}<br /><span class="sku">${escapeHtml(code)}</span>` : text
+  const storzCode = karlStorzCodeLine(item.karlStorzCode)
+  return [
+    text,
+    ...(code ? [`<span class="sku">${escapeHtml(code)}</span>`] : []),
+    ...(storzCode ? [`<span class="storz-code">${escapeHtml(storzCode)}</span>`] : []),
+  ].join('<br />')
 }
 
 function renderHtml(data: QuotePdfData) {
@@ -215,6 +221,7 @@ function renderHtml(data: QuotePdfData) {
   table.items .total-cell { color: #ef1818; font-weight: 700; text-align: right; }
   table.items .special-cell { color: #ef1818; font-weight: 700; }
   table.items .sku { font-size: 10.5px; color: #8a8a8a; }
+  table.items .storz-code { font-size: 10.5px; font-weight: 700; color: #ef1818; }
   table.items .struck { color: #8a8a8a; text-decoration: line-through; }
   .photo-cell { text-align: center; width: 64px; }
   .photo-cell .no-photo { font-size: 9px; line-height: 1.3; color: #8a8a8a; }

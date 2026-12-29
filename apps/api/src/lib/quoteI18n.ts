@@ -107,6 +107,11 @@ export function skuLine(sku: string | null | undefined) {
   return text ? `Cod. ${text}` : ''
 }
 
+/** "STORZ # 27345A" — como a Karl Storz chama o próprio código. Vazio fora da tabela dela. */
+export function karlStorzCodeLine(code: string | null) {
+  return code ? `STORZ # ${code}` : ''
+}
+
 export function formatMoney(value: number, currency: string, language: QuoteLanguage) {
   return new Intl.NumberFormat(LOCALE_BY_LANGUAGE[language], { style: 'currency', currency }).format(value)
 }

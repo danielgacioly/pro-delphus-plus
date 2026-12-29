@@ -192,7 +192,7 @@ export function ProductFieldSet({
 
       <FormSection
         title="Preços"
-        description="Até quatro moedas independentes — um produto sem preço numa delas simplesmente não pode ser orçado nela, mas continua visível no catálogo."
+        description="Cada tabela é independente: mudar uma não muda as outras. Produto sem preço numa delas não pode ser orçado nela, mas continua visível no catálogo."
       >
         <div className={fieldGrid}>
           <Field label="Preço final BRL">
@@ -209,6 +209,35 @@ export function ProductFieldSet({
               decimals={2}
               value={value.priceUSDDistributor}
               onValueChange={(priceUSDDistributor) => onChange({ priceUSDDistributor })}
+            />
+          </Field>
+          <Field label="Preço Marketing Representative USD">
+            <DecimalInput
+              decimals={2}
+              value={value.priceUSDMarketing}
+              onValueChange={(priceUSDMarketing) => onChange({ priceUSDMarketing })}
+            />
+          </Field>
+        </div>
+      </FormSection>
+
+      <FormSection
+        title="Karl Storz (opcional)"
+        description="O código sai no orçamento e no invoice quando a tabela escolhida é a Karl Storz."
+      >
+        <div className={fieldGrid}>
+          <Field label="Código Karl Storz">
+            <Input
+              placeholder="ex: 27345A"
+              value={value.karlStorzCode}
+              onChange={(e) => onChange({ karlStorzCode: e.target.value })}
+            />
+          </Field>
+          <Field label="Preço Karl Storz EUR">
+            <DecimalInput
+              decimals={2}
+              value={value.priceEURKarlStorz}
+              onValueChange={(priceEURKarlStorz) => onChange({ priceEURKarlStorz })}
             />
           </Field>
         </div>
