@@ -236,7 +236,8 @@ model Product {
 
 /// Preço de distribuidor em dólar que só o dono enxerga. Fica fora de Product
 /// de propósito: o catálogo vai inteiro para qualquer usuário autenticado, e
-/// uma coluna lá sairia junto. Também não entra no reajuste (PRICE_TABLES).
+/// uma coluna lá sairia junto. Não tem reajuste próprio: acompanha o da tabela
+/// de PERSONAL_PRICES_FOLLOW.
 model PersonalPrice {
   userId    String
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -247,6 +248,20 @@ model PersonalPrice {
 
   @@id([userId, productId])
   @@map("personal_prices")
+}
+
+/// Antes e depois de um preço de tabela pessoal num reajuste, para o desfazer.
+/// Fora de PriceAdjustmentItem porque o histórico daquela todo ADM lê.
+model PersonalPriceAdjustmentItem {
+  adjustmentId String
+  adjustment   PriceAdjustment @relation(fields: [adjustmentId], references: [id], onDelete: Cascade)
+  userId       String
+  productId    String
+  before       Decimal         @db.Decimal(12, 2)
+  after        Decimal         @db.Decimal(12, 2)
+
+  @@id([adjustmentId, userId, productId])
+  @@map("personal_price_adjustment_items")
 }
 
 model ProductMedia {
@@ -578,6 +593,7 @@ model PriceAdjustment {
   /// Produtos que o desfazer pulou porque o preço mudou depois do reajuste.
   skippedCount Int      @default(0)
   items        PriceAdjustmentItem[]
+  personalItems PersonalPriceAdjustmentItem[]
 
   @@map("price_adjustments")
 }

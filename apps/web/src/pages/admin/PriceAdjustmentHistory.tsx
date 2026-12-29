@@ -4,7 +4,7 @@ import type { PriceAdjustmentDTO, PriceAdjustmentItemDTO, PriceTable } from '@pr
 import { api, getErrorMessage } from '../../lib/api'
 import { ConfirmDeleteModal } from '../../components/ConfirmDeleteModal'
 import { Alert, Button } from '../../components/ui'
-import { formatPercent, invalidatePrices } from './priceAdjustment'
+import { formatPercent, invalidatePrices, useFollowingTable } from './priceAdjustment'
 
 function when(iso: string) {
   return new Date(iso).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })
@@ -13,6 +13,7 @@ function when(iso: string) {
 /** Histórico de reajustes de uma tabela: o que foi, quando, quem, os preços de cada produto e o desfazer. */
 export function PriceAdjustmentHistory({ table, onUndone }: { table: PriceTable; onUndone: () => void }) {
   const queryClient = useQueryClient()
+  const mine = useFollowingTable(table.key)
   const [openId, setOpenId] = useState<string | null>(null)
   const [undoing, setUndoing] = useState<PriceAdjustmentDTO | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -112,7 +113,7 @@ export function PriceAdjustmentHistory({ table, onUndone }: { table: PriceTable;
       {undoing && (
         <ConfirmDeleteModal
           title={`Desfazer o reajuste de ${formatPercent(undoing.percent)} em ${table.label}?`}
-          description={`Até ${undoing.productCount} produto(s) voltam ao preço de antes. Quem teve o preço mudado depois fica como está.`}
+          description={`Até ${undoing.productCount} produto(s) voltam ao preço de antes. Quem teve o preço mudado depois fica como está.${mine ? ' A sua tabela volta junto.' : ''}`}
           confirmWord="desfazer"
           confirmLabel="Desfazer reajuste"
           isPending={undo.isPending}
