@@ -51,6 +51,7 @@ interface PriceColumns {
   brl: boolean
   usd: boolean
   eur: boolean
+  brlDistributor: boolean
   usdDistributor: boolean
   usdMarketing: boolean
   /** Tabela de distribuidor de quem está logado — só aparece para quem tem uma. */
@@ -67,6 +68,7 @@ const defaultColumns: PriceColumns = {
   brl: true,
   usd: true,
   eur: true,
+  brlDistributor: false,
   usdDistributor: false,
   usdMarketing: false,
   usdPersonal: false,
@@ -79,6 +81,7 @@ const baseColumnOptions: { key: keyof PriceColumns; label: string }[] = [
   { key: 'brl', label: 'Final BRL' },
   { key: 'usd', label: 'Final USD' },
   { key: 'eur', label: 'Final EUR' },
+  { key: 'brlDistributor', label: 'Distribuidor BRL' },
   { key: 'usdDistributor', label: 'Distribuidor USD' },
   { key: 'usdMarketing', label: MARKETING_REPRESENTATIVE_LABEL },
   { key: 'oldPrices', label: 'Preços antigos' },
@@ -191,6 +194,7 @@ export function PriceTable() {
     Number(columns.brl) +
     Number(columns.usd) +
     Number(columns.eur) +
+    Number(columns.brlDistributor) +
     Number(columns.usdDistributor) +
     Number(columns.usdMarketing) +
     Number(columns.usdPersonal)
@@ -210,6 +214,7 @@ export function PriceTable() {
           brl: columns.brl ? '1' : '0',
           usd: columns.usd ? '1' : '0',
           eur: columns.eur ? '1' : '0',
+          brlDistributor: columns.brlDistributor ? '1' : '0',
           usdDistributor: columns.usdDistributor ? '1' : '0',
           usdMarketing: columns.usdMarketing ? '1' : '0',
           usdPersonal: columns.usdPersonal ? '1' : '0',
@@ -329,6 +334,7 @@ export function PriceTable() {
               Number(columns.description) +
               Number(showComponents) +
               (Number(columns.brl) + Number(columns.usd) + Number(columns.eur)) * (columns.oldPrices ? 2 : 1) +
+              Number(columns.brlDistributor) +
               Number(columns.usdDistributor) +
               Number(columns.usdMarketing) +
               Number(columns.usdPersonal)
@@ -393,6 +399,7 @@ export function PriceTable() {
                               {columns.usd && <th className={priceHeadClass}>Final USD</th>}
                               {columns.eur && columns.oldPrices && <th className={oldPriceHeadClass}>{oldPriceLabel('EUR', lang)}</th>}
                               {columns.eur && <th className={priceHeadClass}>Final EUR</th>}
+                              {columns.brlDistributor && <th className={priceHeadClass}>Distrib. BRL</th>}
                               {columns.usdDistributor && <th className={priceHeadClass}>Distrib. USD</th>}
                               {columns.usdMarketing && <th className={priceHeadClass}>{MARKETING_REPRESENTATIVE_LABEL}</th>}
                               {columns.usdPersonal && <th className={priceHeadClass}>{personalTable}</th>}
@@ -437,6 +444,11 @@ export function PriceTable() {
                                 )}
                                 {columns.eur && (
                                   <td className={priceCellClass}>{formatPrice(product.priceEUR, 'EUR')}</td>
+                                )}
+                                {columns.brlDistributor && (
+                                  <td className={priceCellClass}>
+                                    {formatPrice(product.priceBRLDistributor, 'BRL')}
+                                  </td>
                                 )}
                                 {columns.usdDistributor && (
                                   <td className={priceCellClass}>

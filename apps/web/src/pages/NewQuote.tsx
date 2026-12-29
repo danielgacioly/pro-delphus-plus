@@ -14,7 +14,7 @@ import {
   oldPriceFor,
   oldPricePromoAllowed,
   oldPricePromoHolds,
-  priceTierCurrency,
+  priceTierCurrencies,
   priceTierLabel,
   resolvePriceTier,
   type CatalogPrices,
@@ -115,6 +115,7 @@ function catalogPricesOf(product: ProductDTO): CatalogPrices {
     priceBRL: product.priceBRL,
     priceUSD: product.priceUSD,
     priceUSDDistributor: product.priceUSDDistributor,
+    priceBRLDistributor: product.priceBRLDistributor,
     priceUSDMarketing: product.priceUSDMarketing,
     priceEUR: product.priceEUR,
     priceEURKarlStorz: product.priceEURKarlStorz,
@@ -422,8 +423,8 @@ export function NewQuote() {
 
   function selectPriceTier(tier: PriceTier) {
     setPriceTier(tier)
-    const tierCurrency = priceTierCurrency(tier)
-    if (tierCurrency) setCurrency(tierCurrency)
+    const currencies = priceTierCurrencies(tier)
+    if (currencies && !currencies.includes(currency)) setCurrency(currencies[0])
   }
 
   const [infoIndex, setInfoIndex] = useState<number | null>(null)
@@ -715,6 +716,14 @@ export function NewQuote() {
                   <option value="INTERNATIONAL">Internacional</option>
                 </Select>
               </Field>
+              {exportScope === 'NATIONAL' && (
+                <Field label="Tabela">
+                  <Select value={effectivePriceTier} onChange={(e) => selectPriceTier(e.target.value as PriceTier)}>
+                    <option value="FINAL">Final</option>
+                    <option value="DISTRIBUTOR">Distribuidor (BRL)</option>
+                  </Select>
+                </Field>
+              )}
               {exportScope === 'INTERNATIONAL' && (
                 <>
                   <Field label="Idioma">

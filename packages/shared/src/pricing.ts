@@ -15,6 +15,7 @@ export interface CatalogPrices {
   priceBRL: unknown
   priceUSD: unknown
   priceUSDDistributor: unknown
+  priceBRLDistributor: unknown
   priceEUR: unknown
   priceUSDMarketing: unknown
   priceEURKarlStorz: unknown
@@ -60,6 +61,7 @@ export function oldPricePromoAllowed(tier: PriceTier): boolean {
 export const PRICE_TABLES = [
   { key: 'USD_FINAL', column: 'priceUSD', currency: 'USD', label: 'Final USD' },
   { key: 'BRL_FINAL', column: 'priceBRL', currency: 'BRL', label: 'Final BRL' },
+  { key: 'BRL_DISTRIBUTOR', column: 'priceBRLDistributor', currency: 'BRL', label: 'Distribuidor BRL' },
   { key: 'USD_DISTRIBUTOR', column: 'priceUSDDistributor', currency: 'USD', label: 'Distribuidor USD' },
   { key: 'USD_MARKETING', column: 'priceUSDMarketing', currency: 'USD', label: MARKETING_REPRESENTATIVE_LABEL },
   { key: 'EUR_FINAL', column: 'priceEUR', currency: 'EUR', label: 'Final EUR' },
@@ -115,21 +117,22 @@ export function resolveQuoteLocale(input: {
   return { language: input.language, currency: input.currency ?? 'USD' }
 }
 
-/** A única moeda em que cada tabela existe. A final existe em todas. */
-const TIER_CURRENCY: Record<Exclude<PriceTier, 'FINAL'>, Currency> = {
-  DISTRIBUTOR: 'USD',
-  PERSONAL_DISTRIBUTOR: 'USD',
-  MARKETING_REPRESENTATIVE: 'USD',
-  KARL_STORZ: 'EUR',
+/** As moedas em que cada tabela existe, com a padrão primeiro. A final existe em todas. */
+const TIER_CURRENCIES: Record<Exclude<PriceTier, 'FINAL'>, readonly Currency[]> = {
+  DISTRIBUTOR: ['USD', 'BRL'],
+  PERSONAL_DISTRIBUTOR: ['USD'],
+  MARKETING_REPRESENTATIVE: ['USD'],
+  KARL_STORZ: ['EUR'],
 }
 
-export function priceTierCurrency(tier: PriceTier): Currency | null {
-  return tier === 'FINAL' ? null : TIER_CURRENCY[tier]
+export function priceTierCurrencies(tier: PriceTier): readonly Currency[] | null {
+  return tier === 'FINAL' ? null : TIER_CURRENCIES[tier]
 }
 
 /** Tabela pedida numa moeda em que ela não existe cai no preço final. */
 export function resolvePriceTier(currency: Currency, requested: PriceTier): PriceTier {
-  return priceTierCurrency(requested) === currency ? requested : 'FINAL'
+  const currencies = priceTierCurrencies(requested)
+  return currencies === null || currencies.includes(currency) ? requested : 'FINAL'
 }
 
 export function isKarlStorzClient(client: { name: string; institution: string | null }): boolean {
@@ -159,7 +162,7 @@ export function compareKarlStorzProducts(
 
 /** A coluna do catálogo que vale para esta combinação de moeda e tabela. */
 export function catalogPriceFor(product: CatalogPrices, currency: Currency, tier: PriceTier): unknown {
-  if (currency === 'BRL') return product.priceBRL
+  if (currency === 'BRL') return tier === 'DISTRIBUTOR' ? product.priceBRLDistributor : product.priceBRL
   if (currency === 'EUR') return tier === 'KARL_STORZ' ? product.priceEURKarlStorz : product.priceEUR
   if (tier === 'PERSONAL_DISTRIBUTOR') return product.priceUSDPersonal
   if (tier === 'MARKETING_REPRESENTATIVE') return product.priceUSDMarketing

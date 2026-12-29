@@ -34,6 +34,7 @@ function productSummary(p: {
   priceBRL: unknown
   priceUSD: unknown
   priceUSDDistributor: unknown
+  priceBRLDistributor: unknown
   priceEUR: unknown
   oldPriceUSD?: unknown
   oldPriceEUR?: unknown
@@ -52,6 +53,7 @@ function productSummary(p: {
     priceBRL: p.priceBRL?.toString() ?? null,
     priceUSD: p.priceUSD?.toString() ?? null,
     priceUSDDistributor: p.priceUSDDistributor?.toString() ?? null,
+    priceBRLDistributor: p.priceBRLDistributor?.toString() ?? null,
     priceEUR: p.priceEUR?.toString() ?? null,
     // Preço antigo (tabela anterior) — o riscado da promoção com preços
     // antigos. Uso interno: nunca é o preço a cobrar.
@@ -495,10 +497,11 @@ async function describeQuote(data: CreateQuoteInput, userId: string, quoteId?: s
   // Numa edição o cartão tem que mostrar o mesmo preço que vai ser gravado.
   const resolved = await resolveQuoteData(data, userId, quoteId)
   const { currency } = resolved
+  const table = resolved.priceTier === 'DISTRIBUTOR' ? ', preço distribuidor' : ''
   const scope =
     data.exportScope === 'NATIONAL'
-      ? 'Nacional (BRL, português)'
-      : `Internacional (${currency}${resolved.priceTier === 'DISTRIBUTOR' ? ', preço distribuidor' : ''}, idioma ${data.language})`
+      ? `Nacional (BRL, português${table})`
+      : `Internacional (${currency}${table}, idioma ${data.language})`
   const lines = resolved.lineItems.map(
     (i) =>
       [

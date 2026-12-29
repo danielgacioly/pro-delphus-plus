@@ -12,6 +12,7 @@ export interface PriceListProduct {
   priceUSD: string | null
   priceEUR: string | null
   priceUSDDistributor: string | null
+  priceBRLDistributor: string | null
   priceUSDPersonal: string | null
   priceUSDMarketing: string | null
   karlStorzCode: string | null
@@ -24,6 +25,7 @@ export interface PriceListColumns {
   brl: boolean
   usd: boolean
   eur: boolean
+  brlDistributor: boolean
   usdDistributor: boolean
   usdMarketing: boolean
 }
@@ -81,6 +83,7 @@ const LABELS = {
     COMPLETE_MODEL: 'Modelo completo',
     COMPONENT: 'Componentes / Peças',
     distributor: 'Distribuidor USD',
+    distributorBRL: 'Distribuidor BRL',
     marketing: 'Representante de Marketing',
     registration: COMPANY.cnpj,
   },
@@ -93,6 +96,7 @@ const LABELS = {
     COMPLETE_MODEL: 'Complete models',
     COMPONENT: 'Components / Spare parts',
     distributor: 'Distributor USD',
+    distributorBRL: 'Distributor BRL',
     marketing: MARKETING_REPRESENTATIVE_LABEL,
     registration: COMPANY.cnpj.replace('Insc. Estadual', 'State Registration'),
   },
@@ -107,6 +111,9 @@ function catalogPriceColumns({ language, columns, personalTable }: PriceListData
   if (columns.brl) result.push({ header: 'Final BRL', currency: 'BRL', priceOf: (p) => p.priceBRL })
   if (columns.usd) result.push({ header: 'Final USD', currency: 'USD', priceOf: (p) => p.priceUSD })
   if (columns.eur) result.push({ header: 'Final EUR', currency: 'EUR', priceOf: (p) => p.priceEUR })
+  if (columns.brlDistributor) {
+    result.push({ header: labels.distributorBRL, currency: 'BRL', priceOf: (p) => p.priceBRLDistributor })
+  }
   if (columns.usdDistributor) {
     result.push({ header: labels.distributor, currency: 'USD', priceOf: (p) => p.priceUSDDistributor })
   }

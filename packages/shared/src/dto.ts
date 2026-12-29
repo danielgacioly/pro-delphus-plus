@@ -72,6 +72,7 @@ export interface ProductDTO {
   priceBRL: string | null
   priceUSD: string | null
   priceUSDDistributor: string | null
+  priceBRLDistributor: string | null
   priceEUR: string | null
   priceUSDMarketing: string | null
   karlStorzCode: string | null

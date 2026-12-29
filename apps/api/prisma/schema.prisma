@@ -205,6 +205,7 @@ model Product {
   priceUSDDistributor Decimal?    @db.Decimal(12, 2)
   priceEUR            Decimal?    @db.Decimal(12, 2)
   priceUSDMarketing   Decimal?    @db.Decimal(12, 2)
+  priceBRLDistributor Decimal?    @db.Decimal(12, 2)
   /// Código do produto na Karl Storz e o preço da tabela dela.
   karlStorzCode       String?
   priceEURKarlStorz   Decimal?    @db.Decimal(12, 2)

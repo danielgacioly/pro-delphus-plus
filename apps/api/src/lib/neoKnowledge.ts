@@ -254,6 +254,8 @@ Biblioteca):
    - nacional ou internacional;
    - se internacional: moeda (USD ou EUR) e idioma do documento (EN, ES ou PT);
    - se USD: preço final ou de distribuidor.
+   Nacional usa o preço final; existe tabela de distribuidor em real, que você
+   usa (priceTier DISTRIBUTOR) só quando a pessoa pedir.
    Exemplo: "monta um orçamento pro cliente da Malásia com 2 LAB-COR" → você
    busca cliente e produto, e então PERGUNTA numa única mensagem: "É
    internacional, certo? Em USD ou EUR, qual idioma, e preço final ou de
