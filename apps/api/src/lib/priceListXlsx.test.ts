@@ -54,7 +54,7 @@ describe('generatePriceListXlsx', () => {
     const [part] = rowsWith(sheet, 2, 'PEÇA')
     assert.equal(model.getCell(5).value, 1500)
     assert.equal(part.getCell(5).value, 90)
-    assert.equal(part.getCell(5).numFmt, '"BRL" #,##0.00')
+    assert.equal(part.getCell(5).numFmt, '"BRL" #,##0')
     assert.equal(part.getCell(4).master.address, part.getCell(3).address)
   })
 
@@ -78,6 +78,18 @@ describe('generatePriceListXlsx', () => {
       'DISTRIBUIDOR USD (ANA)',
     ])
     assert.equal(rowsWith(full, 2, 'MODELO')[0].getCell(9).value, 360)
+  })
+
+  it('sem a coluna do distribuidor, a tabela pessoal sai sem o nome de quem exporta', async () => {
+    const document = catalogPriceList({ ...data, language: 'EN', personalTable: 'Distributor USD (Ana)' })
+    assert.equal(document.prices.at(-1)?.header, 'Distributor USD')
+  })
+
+  it('só mostra centavos quando o preço tem', async () => {
+    const sheet = await readSheet({ products: [product({ priceBRL: '1500', priceUSD: '299.5' })] })
+    const [row] = rowsWith(sheet, 2, 'MODELO')
+    assert.equal(row.getCell(5).numFmt, '"BRL" #,##0')
+    assert.equal(row.getCell(6).numFmt, '"USD" #,##0.00')
   })
 
   it('põe cada setor numa aba, com nome que o Excel aceita e sem repetir', async () => {

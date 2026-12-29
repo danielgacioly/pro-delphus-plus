@@ -120,7 +120,10 @@ function catalogPriceColumns({ language, columns, personalTable }: PriceListData
   if (columns.usdMarketing) {
     result.push({ header: labels.marketing, currency: 'USD', priceOf: (p) => p.priceUSDMarketing })
   }
-  if (personalTable) result.push({ header: personalTable, currency: 'USD', priceOf: (p) => p.priceUSDPersonal })
+  if (personalTable) {
+    const header = columns.usdDistributor ? personalTable : labels.distributor
+    result.push({ header, currency: 'USD', priceOf: (p) => p.priceUSDPersonal })
+  }
   return result
 }
 
