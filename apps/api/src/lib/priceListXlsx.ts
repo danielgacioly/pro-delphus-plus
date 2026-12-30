@@ -216,7 +216,7 @@ function addSheet(workbook: ExcelJS.Workbook, name: string, document: PriceListD
         const price = priceOf(product)
         const cell = row.getCell(texts.length + index + 1)
         cell.value = price === null ? '—' : Number(price)
-        cell.numFmt = `"${currency}" #,##0.00`
+        cell.numFmt = `"${currency}" ${Number(price) % 1 ? '#,##0.00' : '#,##0'}`
         cell.font = { name: FONT, size: 10, color: { argb: INK } }
         cell.alignment = { vertical: 'middle', horizontal: 'right', indent: INDENT }
         cell.border = thinBorder

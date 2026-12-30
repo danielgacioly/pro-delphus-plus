@@ -5,7 +5,7 @@ import { renderPdf } from './browser.js'
 import type { PriceListDocument } from './priceList.js'
 
 function formatPrice(value: string | null, currency: string) {
-  return value === null ? '—' : `${currency} ${formatAmount(value)}`
+  return value === null ? '—' : `${currency} ${formatAmount(value).replace(/\.00$/, '')}`
 }
 
 function renderHtml({ language, title, meta, registration, headers, codeOf, prices, sections }: PriceListDocument) {

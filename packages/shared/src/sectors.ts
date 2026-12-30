@@ -42,7 +42,7 @@ export const PREDEFINED_SECTORS = [
   'Venous Puncture',
   'Pediatric Intraosseous Puncture',
   'Vascular Injection',
-  'Herniorraphy',
+  'Herniorrhaphy',
   'Birth',
   'Lab - Heart',
   'Lab - Kidney',
